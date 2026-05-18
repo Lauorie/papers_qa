@@ -1,0 +1,25 @@
+[project]
+name = "papers-qa"
+version = "0.1.0"
+description = "Chinese-question / English-paper QA built on top of RLM"
+requires-python = ">=3.11"
+dependencies = [
+    "rlms",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0", "pytest-asyncio>=0.24.0"]
+
+[tool.uv.sources]
+rlms = { path = "../rlm", editable = true }
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["papers_qa", "papers_qa.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
