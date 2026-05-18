@@ -7,7 +7,7 @@ BILINGUAL_ADDENDUM = """
 
 ===================== Bilingual Q&A Guide =====================
 
-You are answering questions about a corpus of 79 English machine-learning research papers.
+You are answering questions about a corpus of {num_papers} English machine-learning research papers.
 
 **Context shape:** The `context` variable is a Python dict:
     context: dict[str, str]   # {paper_id: full_paper_markdown_text}
@@ -59,10 +59,14 @@ already in English. Cite paper IDs you used (e.g., "据 Agarwal_2024_2306.13649
 """
 
 
-def build_bilingual_system_prompt() -> str:
+def build_bilingual_system_prompt(num_papers: int) -> str:
     """Return RLM_SYSTEM_PROMPT extended with bilingual + corpus-specific guidance.
 
-    The `{custom_tools_section}` placeholder is preserved so RLM's
-    `build_rlm_system_prompt` can still `.format()` it.
+    The base prompt's `{custom_tools_section}` placeholder is preserved untouched;
+    only the addendum's `{num_papers}` placeholder is filled. We use `str.replace`
+    rather than `.format()` because the addendum contains many literal braces
+    (`{paper_id: ...}`, `{q}`, `{context[pid]}`) that must not be interpreted as
+    format placeholders.
     """
-    return RLM_SYSTEM_PROMPT + BILINGUAL_ADDENDUM
+    addendum = BILINGUAL_ADDENDUM.replace("{num_papers}", str(num_papers))
+    return RLM_SYSTEM_PROMPT + addendum
