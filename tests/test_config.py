@@ -29,7 +29,7 @@ def test_missing_api_key_raises(monkeypatch, tmp_path):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setenv("PAPERS_QA_PAPERS_DIR", str(tmp_path))
     with pytest.raises(ValueError, match="OPENAI_API_KEY"):
-        PapersQAConfig.from_env()
+        PapersQAConfig.from_env(env_file=str(tmp_path / "nonexistent.env"))
 
 
 def test_frozen(monkeypatch, tmp_path):
@@ -40,11 +40,11 @@ def test_frozen(monkeypatch, tmp_path):
         cfg.model_name = "other"
 
 
-def test_missing_papers_dir_raises(monkeypatch):
+def test_missing_papers_dir_raises(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     monkeypatch.delenv("PAPERS_QA_PAPERS_DIR", raising=False)
     with pytest.raises(ValueError, match="PAPERS_QA_PAPERS_DIR"):
-        PapersQAConfig.from_env()
+        PapersQAConfig.from_env(env_file=str(tmp_path / "nonexistent.env"))
 
 
 def test_optional_float_handles_empty_string(monkeypatch, tmp_path):
