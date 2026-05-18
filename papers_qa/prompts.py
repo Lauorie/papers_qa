@@ -62,11 +62,17 @@ already in English. Cite paper IDs you used (e.g., "据 Agarwal_2024_2306.13649
 def build_bilingual_system_prompt(num_papers: int) -> str:
     """Return RLM_SYSTEM_PROMPT extended with bilingual + corpus-specific guidance.
 
-    The base prompt's `{custom_tools_section}` placeholder is preserved untouched;
-    only the addendum's `{num_papers}` placeholder is filled. We use `str.replace`
-    rather than `.format()` because the addendum contains many literal braces
-    (`{paper_id: ...}`, `{q}`, `{context[pid]}`) that must not be interpreted as
-    format placeholders.
+    Implementation notes:
+    - Uses `str.replace("{num_papers}", ...)` for our one substitution; we can't use
+      `.format()` here because the addendum contains many literal braces (paper_id
+      examples, f-string snippets) that `.format()` would crash on.
+    - After our substitution, we DOUBLE remaining `{` and `}` in the addendum so
+      that when the RLM library later runs
+      `system_prompt.format(custom_tools_section=...)` on the concatenation, those
+      literal braces survive (e.g., `{{paper_id}}` becomes `{paper_id}` in the
+      output). The base `RLM_SYSTEM_PROMPT` is already correctly escaped upstream;
+      we only need to escape OUR addendum, never the base.
     """
     addendum = BILINGUAL_ADDENDUM.replace("{num_papers}", str(num_papers))
+    addendum = addendum.replace("{", "{{").replace("}", "}}")
     return RLM_SYSTEM_PROMPT + addendum
