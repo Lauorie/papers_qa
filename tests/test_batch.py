@@ -12,7 +12,7 @@ def tiny_corpus(tmp_path: Path, monkeypatch) -> Path:
     (papers / "Tiny_2025_0000.0001.md").write_text("Distillation paper.")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.invalid/v1")
-    monkeypatch.setenv("PAPERS_QA_MODEL", "gpt-5.4-mini")
+    monkeypatch.setenv("PAPERS_QA_MODEL", "google/gemini-3.1-flash-lite")
     monkeypatch.setenv("PAPERS_QA_PAPERS_DIR", str(papers))
     return papers
 

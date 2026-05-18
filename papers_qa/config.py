@@ -45,7 +45,7 @@ class PapersQAConfig:
         return cls(
             api_key=api_key,
             base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-            model_name=os.environ.get("PAPERS_QA_MODEL", "gpt-5.4-mini"),
+            model_name=os.environ.get("PAPERS_QA_MODEL", "google/gemini-3.1-flash-lite"),
             papers_dir=papers_dir,
             max_iterations=int(os.environ.get("PAPERS_QA_MAX_ITERATIONS", "30")),
             max_depth=int(os.environ.get("PAPERS_QA_MAX_DEPTH", "2")),

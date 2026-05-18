@@ -29,14 +29,16 @@ Input batch format (one JSON per line):
 
 Output:
 ```json
-{"id": "q1", "question": "...", "answer": "...", "trajectory_path": "outputs/logs/q1.jsonl", "duration_s": 42.1, "cost_usd": 0.013}
+{"id": "q1", "question": "...", "answer": "...", "cost_usd": 0.013, "duration_s": 42.1, "error": null}
 ```
 
 ## How it works
 
 1. All `*.md` files under `PAPERS_QA_PAPERS_DIR` are loaded into a `dict[paper_id, text]` (paper_id is filename without `.md`).
 2. The dict is passed to `RLM.completion(prompt=papers_dict, root_prompt=user_question)` — RLM stores it as the `context` variable inside its Python REPL.
-3. The in-REPL LLM (gpt-5.4-mini) sees a bilingual system prompt telling it: "questions are Chinese, papers are English; before grepping, translate keywords; you have a `search_papers()` tool".
+3. The in-REPL LLM (gemini-3.1-flash-lite by default; configurable via `PAPERS_QA_MODEL`) sees a bilingual system prompt telling it: "questions are Chinese, papers are English; before grepping, translate keywords; you have a `search_papers()` tool".
 4. The model iterates: search → chunk → llm_query sub-calls → aggregate → final answer in Chinese.
+
+Note on model choice: RLM's openai client does not forward `max_tokens`, so reasoning models (e.g. `gpt-5.4-mini`, `gpt-5.4`) return `content=null` and crash. Stick to non-reasoning chat models like the default `google/gemini-3.1-flash-lite`.
 
 Trajectories are saved per question under `outputs/logs/` for the RLM visualizer.
