@@ -1,0 +1,3 @@
+{"id": "q1", "question": "Hoffmann 2022 的 Chinchilla scaling law 主要结论是什么？用一段话概括。"}
+{"id": "q2", "question": "DeepSeek-R1 论文里用了什么 RL 算法？回答里给出该算法的名字即可。"}
+{"id": "q3", "question": "这批论文里讨论 MoE (mixture of experts) 路由的有哪些？列出前 3 个 paper_id。"}
