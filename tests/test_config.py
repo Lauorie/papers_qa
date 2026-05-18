@@ -1,3 +1,4 @@
+import dataclasses
 import os
 from pathlib import Path
 
@@ -35,5 +36,22 @@ def test_frozen(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     monkeypatch.setenv("PAPERS_QA_PAPERS_DIR", str(tmp_path))
     cfg = PapersQAConfig.from_env()
-    with pytest.raises((AttributeError, Exception)):
+    with pytest.raises(dataclasses.FrozenInstanceError):
         cfg.model_name = "other"
+
+
+def test_missing_papers_dir_raises(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("PAPERS_QA_PAPERS_DIR", raising=False)
+    with pytest.raises(ValueError, match="PAPERS_QA_PAPERS_DIR"):
+        PapersQAConfig.from_env()
+
+
+def test_optional_float_handles_empty_string(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("PAPERS_QA_PAPERS_DIR", str(tmp_path))
+    monkeypatch.setenv("PAPERS_QA_MAX_BUDGET_USD", "")
+    monkeypatch.setenv("PAPERS_QA_MAX_TIMEOUT_S", "")
+    cfg = PapersQAConfig.from_env()
+    assert cfg.max_budget_usd is None
+    assert cfg.max_timeout_s is None
