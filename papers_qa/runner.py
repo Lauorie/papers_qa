@@ -15,12 +15,15 @@ from papers_qa.openai_patch import apply_temperature_patch
 from papers_qa.prompts import build_bilingual_system_prompt
 from papers_qa.search import build_search_tool
 
-# Low temperature for near-deterministic answers. Strictly 0 would make the
-# iterative RLM agent loop on identical code blocks; 0.2 is enough jitter to
-# break ties while still suppressing the hallucination-prone high-temperature
-# defaults of upstream providers. Override via PAPERS_QA_TEMPERATURE env var.
+# Per-request LLM parameters.
+# - PAPERS_QA_TEMPERATURE: sampling temperature. Strictly 0 deadlocks the
+#   iterative RLM loop; 0.2 is the safe floor.
+# - PAPERS_QA_THINKING_MODE: DeepSeek reasoning toggle. "disabled" skips the
+#   slow reasoning phase (only honored by DeepSeek-native API; aiberm proxy
+#   currently no-ops it but the flag is still forwarded for future support).
 apply_temperature_patch(
-    temperature=float(os.environ.get("PAPERS_QA_TEMPERATURE", "0.2"))
+    temperature=float(os.environ.get("PAPERS_QA_TEMPERATURE", "0.2")),
+    thinking_mode=os.environ.get("PAPERS_QA_THINKING_MODE", "disabled"),
 )
 
 logger = logging.getLogger(__name__)
