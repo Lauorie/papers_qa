@@ -1374,10 +1374,13 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
                     </div>
                     """
                 )
-                trace = gr.Markdown(
+                # gr.HTML (not Markdown) because render_iteration_md emits
+                # full HTML (<section>, <article>, <details>) — Markdown's
+                # parser would treat the indented HTML as a code block and
+                # render the raw tags as text.
+                trace = gr.HTML(
                     value=_WAITING_TRACE,
                     elem_classes=["trace-panel"],
-                    sanitize_html=False,
                 )
 
         status = gr.Markdown(
