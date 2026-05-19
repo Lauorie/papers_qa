@@ -208,9 +208,9 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
     n_papers = len(qa.papers)
     model_name = qa.config.model_name
 
-    theme = gr.themes.Soft(primary_hue="indigo", neutral_hue="slate", radius_size="md")
-
-    with gr.Blocks(theme=theme, css=_CSS, title=banner_title) as demo:
+    # Gradio 6.0 moved `theme` and `css` from Blocks() to launch(); we stash
+    # them as attributes here so main() can pull them off and forward.
+    with gr.Blocks(title=banner_title) as demo:
         gr.HTML(
             f"""
             <div class="banner">
@@ -322,12 +322,16 @@ def main() -> int:
     port = args.port or int(os.environ.get("PAPERS_QA_GRADIO_PORT", "7860"))
     host = args.host or os.environ.get("PAPERS_QA_GRADIO_HOST", "127.0.0.1")
 
+    theme = gr.themes.Soft(primary_hue="indigo", neutral_hue="slate", radius_size="md")
+
     log.info("Launching: share=%s host=%s port=%s", share, host, port)
     demo.launch(
         share=share,
         server_port=port,
         server_name=host,
         show_error=True,
+        theme=theme,
+        css=_CSS,
     )
     return 0
 
