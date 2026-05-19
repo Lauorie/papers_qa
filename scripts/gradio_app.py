@@ -62,13 +62,19 @@ def _float_or_zero(value: Any) -> float:
         return 0.0
 
 
+def _display_title(title: str) -> str:
+    words = str(title or "papers_qa").replace("_", " ").split()
+    converted = [w.upper() if w.lower() == "qa" else w[:1].upper() + w[1:] for w in words]
+    return " ".join(converted) or "Papers QA"
+
+
 def _render_trace_pre(content: str, extra_cls: str = "") -> str:
     cls = f"pq-pre {extra_cls}".strip()
     return f'<pre class="{cls}"><code>{_escape_html(content)}</code></pre>'
 
 
 def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
-    """Render one iteration event as a cyber-HUD collapsible Markdown/HTML card."""
+    """Render one reasoning iteration as a calm, nested detail card."""
     iter_time = _float_or_zero(evt.get("iteration_time") or 0.0)
     response = str(evt.get("response") or "").strip()
     code_blocks = evt.get("code_blocks") or []
@@ -78,23 +84,25 @@ def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
         code_blocks = []
         block_count = 0
 
-    meta_chips = [f'<span class="pq-chip chip-time">T+{iter_time:.1f}s</span>']
+    meta_chips = [f'<span class="pq-chip">耗时 {iter_time:.1f}s</span>']
     if response:
-        meta_chips.append('<span class="pq-chip chip-model">MODEL</span>')
+        meta_chips.append('<span class="pq-chip">模型输出</span>')
     if block_count:
-        meta_chips.append(f'<span class="pq-chip chip-sub">SUB-CALL ×{block_count}</span>')
+        meta_chips.append(f'<span class="pq-chip">调用 × {block_count}</span>')
     else:
-        meta_chips.append('<span class="pq-chip chip-idle">NO SUB-CALL</span>')
+        meta_chips.append('<span class="pq-chip pq-chip-muted">无调用</span>')
 
     parts: list[str] = [
         f"""
 <section class="pq-iter-card">
-    <div class="pq-iter-scan"></div>
     <header class="pq-iter-head">
-        <div class="pq-iter-index"><span>ITER</span><strong>{n:02d}</strong></div>
+        <div class="pq-iter-index">
+            <span>迭代</span>
+            <strong>{n}</strong>
+        </div>
         <div class="pq-iter-title">
-            <span class="pq-kicker">REASONING CYCLE</span>
-            <h3>迭代 {n}</h3>
+            <span class="pq-kicker">Reasoning</span>
+            <h3>推理轮次 {n}</h3>
         </div>
         <div class="pq-iter-meta">
             {"".join(meta_chips)}
@@ -108,16 +116,17 @@ def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
             f"""
     <article class="pq-trace-module pq-model-module">
         <div class="pq-module-head">
-            <span class="pq-chip chip-model">MODEL</span>
+            <span class="pq-module-dot" aria-hidden="true"></span>
             <strong>模型输出</strong>
-            <em>response buffer</em>
+            <em>response</em>
         </div>
         {_render_trace_pre(_truncate(response, _RESPONSE_TRUNCATE), "pq-model-pre")}
     </article>
 """
         )
 
-    for i, cb in enumerate(code_blocks, 1):
+    for i, cb_raw in enumerate(code_blocks, 1):
+        cb = cb_raw if isinstance(cb_raw, dict) else {}
         code = str(cb.get("code") or "")
         stdout = str(cb.get("stdout") or "")
         stderr = str(cb.get("stderr") or "")
@@ -125,33 +134,32 @@ def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
 
         if stderr:
             state_cls = "has-error"
-            state_chip = '<span class="pq-chip chip-stderr">STDERR</span>'
+            state_chip = '<span class="pq-chip pq-chip-error">stderr</span>'
         elif final_answer:
             state_cls = "is-final"
-            state_chip = '<span class="pq-chip chip-ready">ANSWER.READY</span>'
+            state_chip = '<span class="pq-chip pq-chip-ready">final</span>'
         elif stdout:
             state_cls = "is-clean"
-            state_chip = '<span class="pq-chip chip-stdout">STDOUT</span>'
+            state_chip = '<span class="pq-chip">stdout</span>'
         else:
             state_cls = "is-clean"
-            state_chip = '<span class="pq-chip chip-sub">SUB-CALL</span>'
+            state_chip = '<span class="pq-chip pq-chip-muted">代码</span>'
 
         parts.append(
             f"""
     <details class="pq-code-block {state_cls}" open>
         <summary>
             <span class="pq-summary-left">
-                <span class="pq-chip chip-repl">REPL</span>
-                <strong>代码块 {i:02d}</strong>
+                <strong>代码块 {i}</strong>
             </span>
             <span class="pq-summary-right">{state_chip}</span>
         </summary>
         <div class="pq-code-body">
             <article class="pq-trace-module pq-repl-module">
                 <div class="pq-module-head">
-                    <span class="pq-chip chip-repl">REPL</span>
+                    <span class="pq-module-dot" aria-hidden="true"></span>
                     <strong>执行片段</strong>
-                    <em>python sandbox</em>
+                    <em>python</em>
                 </div>
                 {_render_trace_pre(code, "pq-code-pre")}
             </article>
@@ -163,9 +171,9 @@ def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
                 f"""
             <article class="pq-trace-module pq-stdout-module">
                 <div class="pq-module-head">
-                    <span class="pq-chip chip-stdout">STDOUT</span>
+                    <span class="pq-module-dot" aria-hidden="true"></span>
                     <strong>标准输出</strong>
-                    <em>telemetry stream</em>
+                    <em>stdout</em>
                 </div>
                 {_render_trace_pre(_truncate(stdout, _STDOUT_TRUNCATE), "pq-stdout-pre")}
             </article>
@@ -177,9 +185,9 @@ def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
                 f"""
             <article class="pq-trace-module pq-stderr-module">
                 <div class="pq-module-head">
-                    <span class="pq-chip chip-stderr">STDERR</span>
+                    <span class="pq-module-dot" aria-hidden="true"></span>
                     <strong>错误输出</strong>
-                    <em>fault channel</em>
+                    <em>stderr</em>
                 </div>
                 {_render_trace_pre(_truncate(stderr, _STDERR_TRUNCATE), "pq-stderr-pre")}
             </article>
@@ -190,9 +198,8 @@ def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
             parts.append(
                 """
             <div class="pq-ready-line">
-                <span class="pq-ready-pulse"></span>
-                <strong>answer.ready</strong>
-                <code>= True</code>
+                <span aria-hidden="true">✓</span>
+                <strong>已生成最终答案</strong>
             </div>
 """
             )
@@ -208,7 +215,7 @@ def render_iteration_md(n: int, evt: dict[str, Any]) -> str:
         parts.append(
             """
     <div class="pq-null-payload">
-        <span class="pq-chip chip-idle">EMPTY</span>
+        <span class="pq-chip pq-chip-muted">empty</span>
         <span>此轮事件没有可显示载荷。</span>
     </div>
 """
@@ -222,8 +229,8 @@ def render_error_md(msg: str) -> str:
     return f"""
 <section class="pq-alert-card pq-alert-error">
     <header>
-        <span class="pq-chip chip-error">ERROR</span>
-        <strong>出错 / Execution Fault</strong>
+        <span class="pq-chip pq-chip-error">错误</span>
+        <strong>出错</strong>
     </header>
     {_render_trace_pre(str(msg), "pq-error-pre")}
 </section>
@@ -234,7 +241,7 @@ def render_timeout_md() -> str:
     return """
 <section class="pq-alert-card pq-alert-timeout">
     <header>
-        <span class="pq-chip chip-timeout">TIMEOUT</span>
+        <span class="pq-chip pq-chip-warning">超时</span>
         <strong>模型 600s 无响应</strong>
     </header>
     <p>请重试，或检查 API 端点状态。</p>
@@ -271,7 +278,7 @@ def _messages_to_pairs(history: list[dict[str, str]]) -> list[tuple[str, str]]:
 def make_chat_handler(qa: PapersQA):
     """Return a Gradio generator handler closed over the shared PapersQA.
 
-    Emits chat history in Gradio 5.x/6.x ``type="messages"`` format:
+    Emits chat history in Gradio 5.x/6.x messages format:
     ``list[{"role": "user"|"assistant", "content": str}]``.
     """
 
@@ -289,14 +296,13 @@ def make_chat_handler(qa: PapersQA):
         prior_pairs = _messages_to_pairs(history)
         prior_history_text = build_history_text(prior_pairs)
 
-        # Show user turn immediately with an empty assistant slot.
         history_pending: list[dict[str, str]] = history + [
             {"role": "user", "content": message},
             {"role": "assistant", "content": ""},
         ]
         trace_md = ""
         t0 = time.perf_counter()
-        status = "▸ INIT · t+0.0s"
+        status = "准备中 · 0.0s"
         yield history_pending, trace_md, status
 
         iter_count = 0
@@ -308,14 +314,14 @@ def make_chat_handler(qa: PapersQA):
                     iter_count += 1
                     trace_md += render_iteration_md(iter_count, evt)
                     elapsed = time.perf_counter() - t0
-                    status = f"▸ THINKING · iter={iter_count} · {elapsed:.1f}s"
+                    status = f"正在推理 · 第 {iter_count} 轮 · {elapsed:.1f}s"
                     yield history_pending, trace_md, status
                 elif etype == "final":
                     final_answer = evt["answer"]
                     elapsed = evt.get("duration_s", time.perf_counter() - t0)
                     cost = evt.get("cost_usd")
                     cost_str = f" · ${cost:.4f}" if cost else ""
-                    status = f"▸ DONE · iter={iter_count} · {elapsed:.1f}s{cost_str}"
+                    status = f"完成 · {iter_count} 轮 · {elapsed:.1f}s{cost_str}"
                     final_history: list[dict[str, str]] = history + [
                         {"role": "user", "content": message},
                         {"role": "assistant", "content": final_answer},
@@ -325,7 +331,7 @@ def make_chat_handler(qa: PapersQA):
                 elif etype == "error":
                     trace_md += render_error_md(evt["error"])
                     elapsed = time.perf_counter() - t0
-                    status = f"▸ ERROR · {elapsed:.1f}s"
+                    status = f"出错 · {elapsed:.1f}s"
                     err_history: list[dict[str, str]] = history + [
                         {"role": "user", "content": message},
                         {"role": "assistant", "content": f"❌ 出错：{evt['error']}"},
@@ -335,7 +341,7 @@ def make_chat_handler(qa: PapersQA):
                 elif etype == "timeout":
                     trace_md += render_timeout_md()
                     elapsed = time.perf_counter() - t0
-                    status = f"▸ TIMEOUT · {elapsed:.1f}s"
+                    status = f"超时 · {elapsed:.1f}s"
                     to_history: list[dict[str, str]] = history + [
                         {"role": "user", "content": message},
                         {"role": "assistant", "content": "⚠️ 模型 600s 无响应，请重试"},
@@ -346,7 +352,7 @@ def make_chat_handler(qa: PapersQA):
             log.exception("Unexpected error in chat handler")
             trace_md += render_error_md(f"{type(e).__name__}: {e}")
             elapsed = time.perf_counter() - t0
-            status = f"▸ ERROR · {elapsed:.1f}s"
+            status = f"出错 · {elapsed:.1f}s"
             crash_history: list[dict[str, str]] = history + [
                 {"role": "user", "content": message},
                 {"role": "assistant", "content": f"❌ 出错：{type(e).__name__}: {e}"},
@@ -362,904 +368,565 @@ def make_chat_handler(qa: PapersQA):
 
 _WAITING_TRACE = """
 <div class="pq-trace-empty">
-    <div class="pq-reticle" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="pq-empty-kicker">TRACE BUFFER ARMED</div>
+    <div class="pq-trace-empty-mark" aria-hidden="true">✳</div>
     <div class="pq-empty-title">等待提问</div>
-    <p>每一轮迭代会在这里实时打印。</p>
+    <p>每一轮检索、推理与代码执行详情会在这里出现。</p>
 </div>
 """
 
 _CSS = r"""
-/* =====================================================================
-   papers_qa · CYBER HUD / 科技感 skin
-   ===================================================================== */
-
-:root, .dark {
-    --pq-bg-0: #020617;
-    --pq-bg-1: #06101f;
-    --pq-bg-2: #0b1326;
-    --pq-panel: rgba(8, 16, 32, 0.72);
-    --pq-panel-2: rgba(15, 23, 42, 0.58);
-    --pq-glass: rgba(10, 18, 36, 0.62);
-    --pq-cyan: #22d3ee;
-    --pq-cyan-hot: #67e8f9;
-    --pq-cyan-soft: rgba(34, 211, 238, 0.16);
-    --pq-cyan-glow: rgba(34, 211, 238, 0.42);
-    --pq-purple: #a78bfa;
-    --pq-purple-glow: rgba(167, 139, 250, 0.38);
-    --pq-pink: #f472b6;
-    --pq-green: #34d399;
-    --pq-amber: #fbbf24;
-    --pq-red: #fb7185;
-    --pq-text: #e5f6ff;
-    --pq-text-dim: #93a4bc;
-    --pq-text-mute: #64748b;
-    --pq-border: rgba(34, 211, 238, 0.28);
-    --pq-border-soft: rgba(148, 163, 184, 0.14);
-    --pq-shadow: 0 24px 80px rgba(0, 0, 0, 0.46);
-    --pq-font-ui: "Rajdhani", "Noto Sans SC", "Inter", system-ui, sans-serif;
-    --pq-font-display: "Orbitron", "Rajdhani", "Noto Sans SC", system-ui, sans-serif;
-    --pq-font-mono: "JetBrains Mono", "SFMono-Regular", "SF Mono", Consolas, monospace;
+:root {
+    --pq-bg: #F0EDE3;
+    --pq-bg-2: #EBE6D7;
+    --pq-card: #F8F4ED;
+    --pq-card-soft: #FFFDF8;
+    --pq-panel: #F6F0E6;
+    --pq-code: #F2EDE0;
+    --pq-border: #E5DDC8;
+    --pq-border-soft: rgba(31, 30, 26, 0.07);
+    --pq-text: #1F1E1A;
+    --pq-text-2: #2A2823;
+    --pq-muted: #756F63;
+    --pq-faint: #9A9385;
+    --pq-accent: #D97757;
+    --pq-accent-2: #C66A4A;
+    --pq-accent-soft: rgba(217, 119, 87, 0.11);
+    --pq-error: #A14D3A;
+    --pq-warning: #9C6A2F;
+    --pq-shadow: 0 18px 48px rgba(75, 62, 38, 0.08);
+    --pq-shadow-soft: 0 8px 28px rgba(75, 62, 38, 0.06);
+    --pq-font-ui: -apple-system, "SF Pro Display", "Söhne", "Inter", ui-sans-serif, sans-serif;
+    --pq-font-mono: "SFMono-Regular", "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
 }
 
 html,
 body {
+    min-height: 100%;
     background:
-        radial-gradient(circle at 12% 12%, rgba(34, 211, 238, 0.14), transparent 31%),
-        radial-gradient(circle at 86% 8%, rgba(167, 139, 250, 0.15), transparent 34%),
-        radial-gradient(circle at 52% 105%, rgba(244, 114, 182, 0.10), transparent 36%),
-        linear-gradient(135deg, #020617 0%, #06101f 45%, #0b1020 100%) !important;
+        radial-gradient(circle at 12% 0%, rgba(255, 253, 248, 0.55), transparent 32%),
+        linear-gradient(180deg, var(--pq-bg) 0%, var(--pq-bg-2) 100%) !important;
     color: var(--pq-text) !important;
-    color-scheme: dark;
+    color-scheme: light;
+}
+
+body {
     overflow-x: hidden;
 }
 
-body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    pointer-events: none;
-    background:
-        repeating-linear-gradient(
-            to bottom,
-            rgba(255, 255, 255, 0.000) 0px,
-            rgba(255, 255, 255, 0.000) 2px,
-            rgba(34, 211, 238, 0.035) 3px,
-            rgba(34, 211, 238, 0.010) 4px
-        );
-    mix-blend-mode: screen;
-    opacity: 0.44;
-    animation: pq-scanlines 8s linear infinite;
-}
-
-body::after {
-    content: "";
-    position: fixed;
-    inset: -20%;
-    z-index: 0;
-    pointer-events: none;
-    background:
-        linear-gradient(115deg, transparent 0 42%, rgba(34, 211, 238, 0.075) 47%, transparent 52% 100%),
-        radial-gradient(circle at 25% 25%, rgba(34, 211, 238, 0.12), transparent 25%),
-        radial-gradient(circle at 82% 70%, rgba(167, 139, 250, 0.10), transparent 28%);
-    filter: blur(18px);
-    transform: translate3d(0, 0, 0);
-    animation: pq-nebula 16s ease-in-out infinite alternate;
-}
-
 ::selection {
-    background: rgba(34, 211, 238, 0.35);
-    color: #ecfeff;
+    background: rgba(217, 119, 87, 0.22);
+    color: var(--pq-text);
 }
 
 * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(34, 211, 238, 0.55) rgba(2, 6, 23, 0.35);
+    scrollbar-color: rgba(117, 111, 99, 0.32) rgba(248, 244, 237, 0.72);
 }
+
 *::-webkit-scrollbar {
     width: 10px;
     height: 10px;
 }
+
 *::-webkit-scrollbar-track {
-    background: rgba(2, 6, 23, 0.28);
-    border-radius: 999px;
+    background: rgba(248, 244, 237, 0.76);
 }
+
 *::-webkit-scrollbar-thumb {
-    background:
-        linear-gradient(180deg, rgba(34, 211, 238, 0.78), rgba(167, 139, 250, 0.66));
-    border: 2px solid rgba(2, 6, 23, 0.65);
+    background: rgba(117, 111, 99, 0.26);
+    border: 3px solid rgba(248, 244, 237, 0.86);
     border-radius: 999px;
 }
+
 *::-webkit-scrollbar-thumb:hover {
-    background:
-        linear-gradient(180deg, rgba(103, 232, 249, 0.95), rgba(244, 114, 182, 0.80));
-}
-*::-webkit-scrollbar-corner {
-    background: transparent;
+    background: rgba(117, 111, 99, 0.42);
 }
 
 .gradio-container {
-    max-width: 1880px !important;
+    max-width: 1680px !important;
+    min-height: 100vh;
     margin: 0 auto !important;
-    padding: 18px 24px 22px !important;
-    position: relative;
-    z-index: 2;
+    padding: 22px 28px 18px !important;
+    background: transparent !important;
+    color: var(--pq-text) !important;
     font-family: var(--pq-font-ui) !important;
-    letter-spacing: 0.01em;
+    font-size: 15.5px;
+    line-height: 1.55;
 }
 
 .gradio-container * {
     box-sizing: border-box;
 }
 
-.gradio-container::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image:
-        linear-gradient(rgba(34, 211, 238, 0.060) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(34, 211, 238, 0.060) 1px, transparent 1px),
-        radial-gradient(rgba(167, 139, 250, 0.32) 1px, transparent 1px);
-    background-size: 54px 54px, 54px 54px, 18px 18px;
-    background-position: center;
-    opacity: 0.32;
-    mask-image: radial-gradient(circle at center, black 0%, transparent 78%);
+.gradio-container .block,
+.gradio-container .panel,
+.gradio-container .form {
+    border-color: var(--pq-border) !important;
+    box-shadow: none !important;
 }
 
-.gradio-container::after {
-    content: "";
-    position: fixed;
-    left: -10%;
-    top: -50%;
-    width: 120%;
-    height: 40%;
-    z-index: 0;
-    pointer-events: none;
-    background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.08), transparent);
-    transform: rotate(-7deg);
-    animation: pq-global-sweep 10s ease-in-out infinite;
+.gradio-container label,
+.gradio-container .label-wrap {
+    color: var(--pq-muted) !important;
+    font-family: var(--pq-font-ui) !important;
 }
 
-.gradio-container > * {
-    position: relative;
-    z-index: 1;
-}
-
-/* ===== Banner ==================================================== */
-
-.cyber-banner {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    min-height: 184px;
-    padding: 24px 26px 18px;
-    margin-bottom: 18px;
-    border-radius: 28px;
-    border: 1px solid rgba(34, 211, 238, 0.26);
-    background:
-        radial-gradient(circle at 12% 16%, rgba(34, 211, 238, 0.20), transparent 34%),
-        radial-gradient(circle at 82% 24%, rgba(167, 139, 250, 0.20), transparent 38%),
-        linear-gradient(135deg, rgba(5, 12, 27, 0.86), rgba(10, 18, 36, 0.70) 58%, rgba(24, 16, 52, 0.74));
-    box-shadow:
-        0 0 0 1px rgba(34, 211, 238, 0.09),
-        0 32px 100px rgba(0, 0, 0, 0.50),
-        0 0 48px rgba(34, 211, 238, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.12),
-        inset 0 -1px 0 rgba(34, 211, 238, 0.14);
-    backdrop-filter: blur(18px) saturate(130%);
-}
-
-.cyber-banner::before {
-    content: "";
-    position: absolute;
-    inset: -2px;
-    z-index: -1;
-    padding: 2px;
-    border-radius: inherit;
-    background:
-        conic-gradient(
-            from 0deg,
-            rgba(34, 211, 238, 0.10),
-            rgba(34, 211, 238, 0.95),
-            rgba(167, 139, 250, 0.85),
-            rgba(244, 114, 182, 0.60),
-            rgba(34, 211, 238, 0.10)
-        );
-    -webkit-mask:
-        linear-gradient(#000 0 0) content-box,
-        linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    animation: pq-border-rotate 9s linear infinite;
-}
-
-.cyber-banner::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background:
-        linear-gradient(110deg, transparent 0 40%, rgba(103, 232, 249, 0.17) 48%, transparent 56% 100%),
-        repeating-linear-gradient(
-            90deg,
-            rgba(34, 211, 238, 0.000) 0px,
-            rgba(34, 211, 238, 0.000) 18px,
-            rgba(34, 211, 238, 0.035) 19px,
-            rgba(34, 211, 238, 0.000) 21px
-        );
-    transform: translateX(-125%);
-    animation: pq-banner-sweep 6.8s ease-in-out infinite;
-}
-
-.banner-noise {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    opacity: 0.22;
-    background-image:
-        radial-gradient(circle at 20% 80%, rgba(255, 255, 255, 0.28) 0 1px, transparent 1.5px),
-        radial-gradient(circle at 70% 20%, rgba(34, 211, 238, 0.25) 0 1px, transparent 1.5px);
-    background-size: 38px 38px, 29px 29px;
-    mix-blend-mode: screen;
-}
-
-.hud-corner {
-    position: absolute;
-    z-index: 3;
-    width: 42px;
-    height: 42px;
-    pointer-events: none;
-    opacity: 0.92;
-    filter: drop-shadow(0 0 9px rgba(34, 211, 238, 0.62));
-}
-.hud-corner.tl {
-    top: 12px;
-    left: 12px;
-    border-top: 2px solid var(--pq-cyan);
-    border-left: 2px solid var(--pq-cyan);
-}
-.hud-corner.tr {
-    top: 12px;
-    right: 12px;
-    border-top: 2px solid var(--pq-purple);
-    border-right: 2px solid var(--pq-purple);
-}
-.hud-corner.bl {
-    bottom: 12px;
-    left: 12px;
-    border-bottom: 2px solid var(--pq-purple);
-    border-left: 2px solid var(--pq-purple);
-}
-.hud-corner.br {
-    right: 12px;
-    bottom: 12px;
-    border-right: 2px solid var(--pq-cyan);
-    border-bottom: 2px solid var(--pq-cyan);
-}
-
-.banner-grid {
-    position: relative;
-    z-index: 2;
-    display: grid;
-    grid-template-columns: minmax(420px, 1.22fr) minmax(360px, 0.78fr);
-    gap: 28px;
-    align-items: stretch;
-}
-
-.banner-identity {
-    min-width: 0;
+.pq-topbar {
     display: flex;
-    flex-direction: column;
-    justify-content: center;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin: 0 0 18px;
+    padding: 2px 4px 18px;
+    border-bottom: 1px solid rgba(229, 221, 200, 0.78);
 }
 
-.banner-eyebrow,
-.panel-kicker,
-.pq-kicker {
-    font-family: var(--pq-font-mono) !important;
-    font-size: 11px;
-    line-height: 1;
-    color: var(--pq-cyan-hot);
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    text-shadow: 0 0 12px rgba(34, 211, 238, 0.50);
-}
-
-.banner-dot {
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    margin-right: 8px;
-    border-radius: 999px;
-    background: var(--pq-green);
-    box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.13), 0 0 15px rgba(52, 211, 153, 0.95);
-    animation: pq-pulse-dot 1.8s ease-in-out infinite;
-    vertical-align: middle;
-}
-
-.banner-title {
-    position: relative;
-    display: inline-block;
-    margin-top: 12px;
-    font-family: var(--pq-font-display) !important;
-    font-size: clamp(34px, 4.8vw, 66px);
-    font-weight: 900;
-    line-height: 0.96;
-    letter-spacing: 0.08em;
-    color: #e6fcff;
-    text-transform: uppercase;
-    text-shadow:
-        0 0 12px rgba(34, 211, 238, 0.75),
-        0 0 36px rgba(34, 211, 238, 0.26),
-        0 0 62px rgba(167, 139, 250, 0.25);
-}
-
-.banner-title::before,
-.banner-title::after {
-    content: attr(data-text);
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0;
-}
-
-.banner-title::before {
-    color: var(--pq-cyan-hot);
-    text-shadow: -2px 0 rgba(34, 211, 238, 0.86);
-    animation: pq-glitch-a 4.2s infinite;
-}
-
-.banner-title::after {
-    color: var(--pq-pink);
-    text-shadow: 2px 0 rgba(244, 114, 182, 0.80);
-    animation: pq-glitch-b 5.2s infinite;
-}
-
-.banner-subtitle {
-    max-width: 820px;
-    margin: 12px 0 0;
-    color: var(--pq-text-dim);
-    font-family: var(--pq-font-mono) !important;
-    font-size: 12.5px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.banner-ticker {
-    position: relative;
-    max-width: 940px;
-    margin-top: 18px;
-    overflow: hidden;
-    border-top: 1px solid rgba(34, 211, 238, 0.16);
-    border-bottom: 1px solid rgba(34, 211, 238, 0.16);
-    background: linear-gradient(90deg, rgba(34, 211, 238, 0.065), transparent 26%, rgba(167, 139, 250, 0.045));
-    mask-image: linear-gradient(90deg, transparent, black 9%, black 91%, transparent);
-}
-
-.banner-ticker span {
-    display: inline-block;
-    padding: 8px 0;
-    white-space: nowrap;
-    color: rgba(229, 246, 255, 0.80);
-    font-family: var(--pq-font-mono) !important;
-    font-size: 11px;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    animation: pq-ticker 28s linear infinite;
-}
-
-.banner-metrics {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.pq-brand {
+    display: flex;
+    align-items: center;
+    min-width: 0;
     gap: 12px;
-    align-content: center;
 }
 
-.metric {
-    position: relative;
+.pq-glyph {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 1px solid var(--pq-border);
+    border-radius: 999px;
+    background: var(--pq-card);
+    color: var(--pq-accent);
+    font-size: 17px;
+    line-height: 1;
+}
+
+.pq-brand-copy {
     min-width: 0;
-    padding: 14px 14px 12px;
+}
+
+.pq-brand h1 {
+    margin: 0;
+    color: var(--pq-text);
+    font-family: var(--pq-font-ui) !important;
+    font-size: clamp(20px, 2vw, 26px);
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+}
+
+.pq-subtitle {
+    margin: 4px 0 0;
     overflow: hidden;
-    border: 1px solid rgba(34, 211, 238, 0.22);
-    border-radius: 18px;
-    background:
-        linear-gradient(135deg, rgba(15, 23, 42, 0.70), rgba(2, 6, 23, 0.35)),
-        radial-gradient(circle at 100% 0%, rgba(34, 211, 238, 0.13), transparent 42%);
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.09),
-        0 0 20px rgba(34, 211, 238, 0.07);
-    backdrop-filter: blur(14px);
-}
-
-.metric::before,
-.metric::after {
-    content: "";
-    position: absolute;
-    width: 18px;
-    height: 18px;
-    pointer-events: none;
-}
-.metric::before {
-    top: 7px;
-    left: 7px;
-    border-top: 1px solid rgba(34, 211, 238, 0.78);
-    border-left: 1px solid rgba(34, 211, 238, 0.78);
-}
-.metric::after {
-    right: 7px;
-    bottom: 7px;
-    border-right: 1px solid rgba(167, 139, 250, 0.70);
-    border-bottom: 1px solid rgba(167, 139, 250, 0.70);
-}
-
-.metric .k {
-    display: block;
-    color: var(--pq-text-mute);
-    font-family: var(--pq-font-mono) !important;
-    font-size: 10px;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-}
-
-.metric strong {
-    display: block;
-    min-width: 0;
-    margin-top: 6px;
-    overflow: hidden;
-    color: var(--pq-cyan-hot);
-    font-family: var(--pq-font-display) !important;
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
+    color: var(--pq-muted);
+    font-size: 12.5px;
+    line-height: 1.35;
     text-overflow: ellipsis;
-    text-shadow: 0 0 14px rgba(34, 211, 238, 0.48);
     white-space: nowrap;
 }
-
-.metric em {
-    display: block;
-    margin-top: 4px;
-    color: rgba(147, 164, 188, 0.84);
-    font-family: var(--pq-font-mono) !important;
-    font-size: 10px;
-    font-style: normal;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
-}
-
-.metric-bars {
-    display: flex;
-    gap: 4px;
-    align-items: end;
-    height: 20px;
-    margin-top: 10px;
-}
-.metric-bars i {
-    display: block;
-    width: 7px;
-    border-radius: 999px;
-    background: linear-gradient(180deg, var(--pq-cyan-hot), rgba(34, 211, 238, 0.12));
-    box-shadow: 0 0 12px rgba(34, 211, 238, 0.42);
-    animation: pq-eq 1.4s ease-in-out infinite;
-}
-.metric-bars i:nth-child(1) { height: 8px; animation-delay: 0.0s; }
-.metric-bars i:nth-child(2) { height: 14px; animation-delay: 0.15s; }
-.metric-bars i:nth-child(3) { height: 19px; animation-delay: 0.30s; }
-.metric-bars i:nth-child(4) { height: 12px; animation-delay: 0.45s; }
-
-/* ===== Panels ==================================================== */
 
 .main-stretch {
-    gap: 18px !important;
+    gap: 16px !important;
     align-items: stretch !important;
 }
 
 .chat-deck,
 .trace-deck {
-    position: relative;
     min-width: 0;
-    padding: 14px !important;
-    overflow: hidden;
-    border: 1px solid rgba(34, 211, 238, 0.20);
-    border-radius: 24px;
-    background:
-        linear-gradient(145deg, rgba(8, 16, 32, 0.76), rgba(8, 13, 27, 0.54)),
-        radial-gradient(circle at 20% 0%, rgba(34, 211, 238, 0.10), transparent 42%),
-        radial-gradient(circle at 95% 12%, rgba(167, 139, 250, 0.10), transparent 34%);
-    box-shadow:
-        var(--pq-shadow),
-        inset 0 1px 0 rgba(255, 255, 255, 0.085),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.025);
-    backdrop-filter: blur(18px) saturate(132%);
-}
-
-.chat-deck::before,
-.trace-deck::before,
-.input-console::before {
-    content: "";
-    position: absolute;
-    inset: -2px;
-    z-index: 0;
-    padding: 2px;
-    border-radius: inherit;
-    pointer-events: none;
-    background:
-        conic-gradient(
-            from 90deg,
-            rgba(34, 211, 238, 0.02),
-            rgba(34, 211, 238, 0.62),
-            rgba(167, 139, 250, 0.50),
-            rgba(244, 114, 182, 0.34),
-            rgba(34, 211, 238, 0.02)
-        );
-    -webkit-mask:
-        linear-gradient(#000 0 0) content-box,
-        linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    opacity: 0.76;
-    animation: pq-border-rotate 12s linear infinite;
-}
-
-.chat-deck::after,
-.trace-deck::after {
-    content: "";
-    position: absolute;
-    inset: 10px;
-    z-index: 0;
-    pointer-events: none;
-    border-radius: 18px;
-    background:
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) left top / 42px 1px no-repeat,
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) left top / 1px 42px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) right top / 42px 1px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) right top / 1px 42px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) left bottom / 42px 1px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) left bottom / 1px 42px no-repeat,
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) right bottom / 42px 1px no-repeat,
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) right bottom / 1px 42px no-repeat;
-    opacity: 0.62;
-    filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.38));
-}
-
-.chat-deck > *,
-.trace-deck > *,
-.input-console > * {
-    position: relative;
-    z-index: 1;
+    padding: 16px !important;
+    border: 1px solid rgba(229, 221, 200, 0.92);
+    border-radius: 22px;
+    background: rgba(248, 244, 237, 0.74);
+    box-shadow: var(--pq-shadow-soft);
 }
 
 .panel-header {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: 16px;
-    min-height: 48px;
     margin-bottom: 12px;
-    padding: 6px 6px 12px;
-    border-bottom: 1px solid rgba(34, 211, 238, 0.15);
+    padding: 0 2px 12px;
+    border-bottom: 1px solid rgba(229, 221, 200, 0.72);
+}
+
+.panel-kicker,
+.pq-kicker {
+    display: block;
+    color: var(--pq-faint);
+    font-family: var(--pq-font-mono) !important;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    line-height: 1.2;
+    text-transform: uppercase;
 }
 
 .panel-header strong {
     display: block;
-    margin-top: 6px;
+    margin-top: 4px;
     color: var(--pq-text);
-    font-family: var(--pq-font-display) !important;
     font-size: 17px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    text-shadow: 0 0 16px rgba(34, 211, 238, 0.32);
+    font-weight: 650;
+    letter-spacing: -0.015em;
 }
 
-.signal-bars {
-    display: inline-flex;
-    gap: 4px;
-    align-items: end;
-    height: 24px;
-    padding: 3px 0;
+.panel-header p {
+    margin: 4px 0 0;
+    color: var(--pq-muted);
+    font-size: 12.5px;
 }
-.signal-bars i {
-    display: block;
-    width: 5px;
-    border-radius: 999px;
-    background: linear-gradient(180deg, var(--pq-cyan-hot), var(--pq-purple));
-    box-shadow: 0 0 10px rgba(34, 211, 238, 0.58);
-    animation: pq-eq 1.3s ease-in-out infinite;
-}
-.signal-bars i:nth-child(1) { height: 7px; animation-delay: 0.0s; }
-.signal-bars i:nth-child(2) { height: 14px; animation-delay: 0.1s; }
-.signal-bars i:nth-child(3) { height: 22px; animation-delay: 0.2s; }
-.signal-bars i:nth-child(4) { height: 11px; animation-delay: 0.3s; }
-
-/* ===== Chatbot =================================================== */
 
 .pq-chatbot {
-    position: relative !important;
     overflow: hidden !important;
-    border: 1px solid rgba(34, 211, 238, 0.23) !important;
-    border-radius: 20px !important;
-    background:
-        linear-gradient(180deg, rgba(2, 6, 23, 0.48), rgba(5, 12, 27, 0.74)),
-        radial-gradient(circle at 20% 0%, rgba(34, 211, 238, 0.10), transparent 38%),
-        radial-gradient(circle at 90% 92%, rgba(167, 139, 250, 0.10), transparent 42%) !important;
-    box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.035),
-        inset 0 0 42px rgba(34, 211, 238, 0.035),
-        0 0 26px rgba(34, 211, 238, 0.06) !important;
-}
-
-.pq-chatbot::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    pointer-events: none;
-    background:
-        linear-gradient(180deg, rgba(34, 211, 238, 0.055), transparent 7%, transparent 93%, rgba(167, 139, 250, 0.045)),
-        repeating-linear-gradient(
-            to bottom,
-            transparent 0px,
-            transparent 8px,
-            rgba(34, 211, 238, 0.025) 9px,
-            transparent 10px
-        );
-    opacity: 0.55;
-    mix-blend-mode: screen;
+    border: 1px solid var(--pq-border) !important;
+    border-radius: 18px !important;
+    background: var(--pq-card-soft) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
 }
 
 .pq-chatbot,
 .pq-chatbot > div {
-    min-height: 70vh !important;
+    min-height: 66vh !important;
 }
 
-.pq-chatbot .bubble-wrap,
-.pq-chatbot .panel-wrap,
-.pq-chatbot .wrap {
-    height: 100% !important;
+.pq-chatbot .label-wrap {
+    display: none !important;
 }
 
-.pq-chatbot .message,
-.pq-chatbot .bubble {
-    border-radius: 16px !important;
+.pq-chatbot :is(.message-row, .bubble-wrap, .message-wrap):not(:last-child) {
+    border-bottom: 1px solid rgba(229, 221, 200, 0.55);
+}
+
+.pq-chatbot :is(.user, .bot, [data-testid="user"], [data-testid="bot"]) {
+    justify-content: flex-start !important;
+    align-items: flex-start !important;
+}
+
+.pq-chatbot :is(.message, .bubble) {
+    border-radius: 13px !important;
+    color: var(--pq-text) !important;
     font-family: var(--pq-font-ui) !important;
-    font-size: 15px !important;
+    font-size: 15.5px !important;
     line-height: 1.58 !important;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.18) !important;
+    box-shadow: none !important;
 }
 
-.pq-chatbot .user .message,
-.pq-chatbot .message.user,
-.pq-chatbot [data-testid="user"] .message,
-.pq-chatbot [data-testid="user"] .bubble {
-    border: 1px solid rgba(34, 211, 238, 0.34) !important;
-    background:
-        linear-gradient(135deg, rgba(34, 211, 238, 0.19), rgba(14, 165, 181, 0.10)) !important;
-    color: #ecfeff !important;
+.pq-chatbot :is(
+    .user .message,
+    .user .bubble,
+    [data-testid="user"] .message,
+    [data-testid="user"] .bubble,
+    .message.user,
+    .bubble.user,
+    .bot .message,
+    .bot .bubble,
+    [data-testid="bot"] .message,
+    [data-testid="bot"] .bubble,
+    .message.bot,
+    .bubble.bot
+) {
+    position: relative !important;
+    align-self: flex-start !important;
+    max-width: min(860px, calc(100% - 54px)) !important;
+    margin-left: 42px !important;
+    margin-right: auto !important;
+    padding: 13px 15px !important;
+    border: 1px solid rgba(229, 221, 200, 0.92) !important;
+    background: var(--pq-card) !important;
 }
 
-.pq-chatbot .bot .message,
-.pq-chatbot .message.bot,
-.pq-chatbot [data-testid="bot"] .message,
-.pq-chatbot [data-testid="bot"] .bubble {
-    border: 1px solid rgba(167, 139, 250, 0.28) !important;
-    background:
-        linear-gradient(135deg, rgba(15, 23, 42, 0.90), rgba(49, 46, 129, 0.20)) !important;
+.pq-chatbot :is(
+    .user .message,
+    .user .bubble,
+    [data-testid="user"] .message,
+    [data-testid="user"] .bubble,
+    .message.user,
+    .bubble.user
+) {
+    background: #FFFDF8 !important;
+}
+
+.pq-chatbot :is(
+    .bot .message,
+    .bot .bubble,
+    [data-testid="bot"] .message,
+    [data-testid="bot"] .bubble,
+    .message.bot,
+    .bubble.bot
+) {
+    background: #F8F4ED !important;
+}
+
+.pq-chatbot :is(
+    .user .message,
+    .user .bubble,
+    [data-testid="user"] .message,
+    [data-testid="user"] .bubble,
+    .message.user,
+    .bubble.user
+)::before {
+    content: "Q";
+    position: absolute;
+    top: 2px;
+    left: -42px;
+    width: 25px;
+    height: 25px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: #1F1E1A;
+    color: #FFFDF8;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1;
+}
+
+.pq-chatbot :is(
+    .bot .message,
+    .bot .bubble,
+    [data-testid="bot"] .message,
+    [data-testid="bot"] .bubble,
+    .message.bot,
+    .bubble.bot
+)::before {
+    content: "✳";
+    position: absolute;
+    top: 2px;
+    left: -42px;
+    width: 25px;
+    height: 25px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--pq-border);
+    border-radius: 999px;
+    background: var(--pq-card);
+    color: var(--pq-accent);
+    font-size: 12px;
+    line-height: 1;
+}
+
+.pq-chatbot :is(
+    .bot .message,
+    .bot .bubble,
+    [data-testid="bot"] .message,
+    [data-testid="bot"] .bubble,
+    .message.bot,
+    .bubble.bot
+)::after {
+    content: "复制  |  重试  |  👍  |  👎";
+    display: block;
+    width: fit-content;
+    margin-top: 12px;
+    padding: 4px 8px;
+    border: 1px solid rgba(229, 221, 200, 0.85);
+    border-radius: 999px;
+    background: rgba(255, 253, 248, 0.58);
+    color: var(--pq-faint);
+    font-family: var(--pq-font-mono) !important;
+    font-size: 10.5px;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+}
+
+.pq-chatbot .message p,
+.pq-chatbot .bubble p {
+    margin: 0.45em 0;
+}
+
+.pq-chatbot .message p:first-child,
+.pq-chatbot .bubble p:first-child {
+    margin-top: 0;
+}
+
+.pq-chatbot .message p:last-child,
+.pq-chatbot .bubble p:last-child {
+    margin-bottom: 0;
+}
+
+.pq-chatbot a {
+    color: var(--pq-text) !important;
+    text-decoration: underline;
+    text-decoration-color: rgba(217, 119, 87, 0.6);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+}
+
+.pq-chatbot pre {
+    border: 1px solid rgba(229, 221, 200, 0.96) !important;
+    border-radius: 12px !important;
+    background: var(--pq-code) !important;
     color: var(--pq-text) !important;
 }
 
-/* ===== Input console ============================================ */
+.pq-chatbot code {
+    font-family: var(--pq-font-mono) !important;
+    font-size: 0.92em;
+}
 
 .input-console {
-    position: relative;
+    position: sticky;
+    bottom: 12px;
+    z-index: 5;
+    align-items: flex-end !important;
+    gap: 8px !important;
     margin-top: 12px !important;
-    padding: 10px !important;
-    overflow: hidden;
-    border: 1px solid rgba(34, 211, 238, 0.22);
-    border-radius: 20px;
-    background:
-        linear-gradient(135deg, rgba(2, 6, 23, 0.62), rgba(15, 23, 42, 0.42)),
-        radial-gradient(circle at 0% 0%, rgba(34, 211, 238, 0.12), transparent 42%);
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.075),
-        0 0 32px rgba(34, 211, 238, 0.065);
+    padding: 8px !important;
+    border: 1px solid var(--pq-border);
+    border-radius: 24px;
+    background: var(--pq-card);
+    box-shadow: var(--pq-shadow-soft);
+    transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
-.pq-prompt textarea,
-textarea.pq-prompt,
-.dark textarea {
+.input-console:focus-within {
+    border-color: rgba(217, 119, 87, 0.48);
+    background: #FFFDF8;
+    box-shadow: 0 14px 42px rgba(112, 89, 52, 0.11);
+}
+
+.input-console .form,
+.pq-prompt,
+.pq-prompt > div {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.pq-prompt textarea {
+    min-height: 44px !important;
+    border: 0 !important;
     border-radius: 16px !important;
-    border: 1px solid rgba(34, 211, 238, 0.22) !important;
-    background: rgba(2, 6, 23, 0.64) !important;
+    background: transparent !important;
     color: var(--pq-text) !important;
-    font-family: var(--pq-font-mono) !important;
-    font-size: 13px !important;
-    letter-spacing: 0.02em;
-    box-shadow:
-        inset 0 0 24px rgba(34, 211, 238, 0.035),
-        inset 0 1px 0 rgba(255, 255, 255, 0.045) !important;
+    font-family: var(--pq-font-ui) !important;
+    font-size: 16px !important;
+    line-height: 1.55 !important;
+    box-shadow: none !important;
+    resize: vertical;
 }
 
-.pq-prompt textarea::placeholder,
-textarea.pq-prompt::placeholder,
-.dark textarea::placeholder {
-    color: rgba(147, 164, 188, 0.72) !important;
+.pq-prompt textarea::placeholder {
+    color: rgba(117, 111, 99, 0.72) !important;
 }
 
-.pq-prompt textarea:focus,
-textarea.pq-prompt:focus,
-.dark textarea:focus,
-.dark input[type="text"]:focus,
-.dark input[type="search"]:focus {
-    border-color: rgba(103, 232, 249, 0.95) !important;
-    box-shadow:
-        0 0 0 1px rgba(103, 232, 249, 0.45),
-        0 0 22px rgba(34, 211, 238, 0.42),
-        inset 0 0 26px rgba(34, 211, 238, 0.08) !important;
-    animation: pq-input-pulse 1.8s ease-in-out infinite;
+.pq-prompt textarea:focus {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.pq-submit,
+.pq-clear {
+    flex: 0 0 auto !important;
 }
 
 .pq-submit button,
-button.pq-submit,
-.dark .primary {
-    position: relative !important;
-    overflow: hidden !important;
+button.pq-submit {
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    padding: 0 !important;
     border: 0 !important;
-    border-radius: 14px !important;
-    color: #021018 !important;
-    font-family: var(--pq-font-display) !important;
-    font-weight: 900 !important;
-    letter-spacing: 0.12em !important;
-    text-transform: uppercase !important;
-    background:
-        linear-gradient(135deg, #67e8f9 0%, #22d3ee 44%, #a78bfa 100%) !important;
-    box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.18) inset,
-        0 0 22px rgba(34, 211, 238, 0.36),
-        0 12px 34px rgba(34, 211, 238, 0.16) !important;
-    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
-}
-
-.pq-submit button::before,
-button.pq-submit::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(110deg, transparent 0 34%, rgba(255, 255, 255, 0.55) 48%, transparent 62%);
-    transform: translateX(-120%);
-    animation: pq-button-sheen 2.9s ease-in-out infinite;
+    border-radius: 999px !important;
+    background: var(--pq-accent) !important;
+    color: #FFFDF8 !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    box-shadow: none !important;
+    transition: background 160ms ease, transform 160ms ease;
 }
 
 .pq-submit button:hover,
-button.pq-submit:hover,
-.dark .primary:hover {
+button.pq-submit:hover {
+    background: var(--pq-accent-2) !important;
     transform: translateY(-1px);
-    box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.24) inset,
-        0 0 34px rgba(103, 232, 249, 0.58),
-        0 18px 42px rgba(34, 211, 238, 0.20) !important;
 }
 
 .pq-clear button,
 button.pq-clear {
-    border-radius: 14px !important;
-    border: 1px solid rgba(148, 163, 184, 0.24) !important;
-    color: var(--pq-text-dim) !important;
-    font-family: var(--pq-font-display) !important;
-    font-weight: 800 !important;
-    letter-spacing: 0.10em !important;
-    background: rgba(2, 6, 23, 0.30) !important;
+    height: 40px !important;
+    min-width: 54px !important;
+    padding: 0 10px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    color: var(--pq-muted) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
 }
 
 .pq-clear button:hover,
 button.pq-clear:hover {
-    border-color: rgba(251, 113, 133, 0.55) !important;
-    color: #fecdd3 !important;
-    box-shadow: 0 0 18px rgba(251, 113, 133, 0.16) !important;
+    background: rgba(229, 221, 200, 0.34) !important;
+    color: var(--pq-text) !important;
 }
 
 .example-drawer {
-    margin-top: 12px !important;
-    border-radius: 18px !important;
-    border: 1px solid rgba(34, 211, 238, 0.16) !important;
-    background: rgba(2, 6, 23, 0.36) !important;
+    margin-top: 10px !important;
+    border: 1px solid rgba(229, 221, 200, 0.75) !important;
+    border-radius: 16px !important;
+    background: rgba(255, 253, 248, 0.36) !important;
+}
+
+.example-drawer .label-wrap {
+    color: var(--pq-muted) !important;
+    font-size: 13px !important;
 }
 
 .example-chip button,
 button.example-chip {
     justify-content: flex-start !important;
     text-align: left !important;
-    border: 1px solid rgba(34, 211, 238, 0.16) !important;
-    border-radius: 12px !important;
-    color: rgba(229, 246, 255, 0.86) !important;
-    font-family: var(--pq-font-mono) !important;
-    font-size: 12px !important;
-    background: linear-gradient(90deg, rgba(34, 211, 238, 0.070), rgba(167, 139, 250, 0.040)) !important;
+    border: 1px solid rgba(229, 221, 200, 0.82) !important;
+    border-radius: 999px !important;
+    background: rgba(248, 244, 237, 0.78) !important;
+    color: var(--pq-text-2) !important;
+    font-family: var(--pq-font-ui) !important;
+    font-size: 13px !important;
+    font-weight: 450 !important;
+    box-shadow: none !important;
 }
 
 .example-chip button:hover,
 button.example-chip:hover {
-    border-color: rgba(34, 211, 238, 0.50) !important;
-    color: var(--pq-cyan-hot) !important;
-    box-shadow: 0 0 18px rgba(34, 211, 238, 0.12) !important;
+    border-color: rgba(217, 119, 87, 0.36) !important;
+    background: #FFFDF8 !important;
+    color: var(--pq-text) !important;
 }
-
-/* ===== Trace panel ============================================== */
 
 .trace-panel {
-    position: relative;
-    height: 70vh;
-    max-height: 70vh;
+    height: 66vh;
+    max-height: 66vh;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    padding: 14px 14px 18px !important;
-    border: 1px solid rgba(34, 211, 238, 0.22);
-    border-radius: 20px;
-    background:
-        linear-gradient(180deg, rgba(2, 6, 23, 0.58), rgba(8, 13, 27, 0.78)),
-        radial-gradient(circle at 8% 8%, rgba(34, 211, 238, 0.12), transparent 34%),
-        radial-gradient(circle at 90% 18%, rgba(167, 139, 250, 0.12), transparent 38%);
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.055),
-        inset 0 0 48px rgba(34, 211, 238, 0.035),
-        0 0 26px rgba(34, 211, 238, 0.06);
-    font-family: var(--pq-font-mono) !important;
-    font-size: 12.5px;
+    padding: 12px !important;
+    border: 1px solid var(--pq-border) !important;
+    border-radius: 18px !important;
+    background: var(--pq-card-soft) !important;
+    color: var(--pq-text) !important;
+    font-family: var(--pq-font-ui) !important;
+    font-size: 13.5px;
+    line-height: 1.55;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
 }
 
-.trace-panel::before {
-    content: "";
-    position: sticky;
-    top: 0;
-    display: block;
-    height: 0;
-    z-index: 4;
-    pointer-events: none;
-    box-shadow: 0 0 34px 2px rgba(34, 211, 238, 0.24);
-}
-
-.trace-panel::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background:
-        repeating-linear-gradient(
-            to bottom,
-            rgba(34, 211, 238, 0.000) 0px,
-            rgba(34, 211, 238, 0.000) 10px,
-            rgba(34, 211, 238, 0.030) 11px,
-            rgba(34, 211, 238, 0.000) 12px
-        );
-    opacity: 0.42;
-    mix-blend-mode: screen;
-}
-
-.trace-panel > *,
 .trace-panel .prose {
-    position: relative;
-    z-index: 1;
     max-width: none !important;
 }
 
 .trace-panel p {
-    color: var(--pq-text-dim) !important;
+    color: var(--pq-muted) !important;
 }
 
 .trace-panel h3 {
     margin: 0 !important;
-    color: var(--pq-cyan-hot) !important;
-    font-family: var(--pq-font-display) !important;
+    color: var(--pq-text) !important;
     font-size: 16px !important;
-    font-weight: 900 !important;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    text-shadow: 0 0 14px rgba(34, 211, 238, 0.48);
+    font-weight: 650 !important;
+    letter-spacing: -0.01em;
 }
 
 .trace-panel code,
@@ -1269,176 +936,86 @@ button.example-chip:hover {
 }
 
 .pq-trace-empty {
-    min-height: 430px;
+    min-height: 420px;
     display: grid;
     place-items: center;
     align-content: center;
-    gap: 10px;
-    color: var(--pq-text-dim);
+    gap: 8px;
+    padding: 24px;
+    color: var(--pq-muted);
     text-align: center;
 }
 
-.pq-reticle {
-    position: relative;
-    width: 116px;
-    height: 116px;
-    margin-bottom: 8px;
-    border: 1px solid rgba(34, 211, 238, 0.52);
+.pq-trace-empty-mark {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 4px;
+    border: 1px solid var(--pq-border);
     border-radius: 999px;
-    box-shadow:
-        0 0 28px rgba(34, 211, 238, 0.24),
-        inset 0 0 24px rgba(34, 211, 238, 0.12);
-    animation: pq-spin 12s linear infinite;
-}
-
-.pq-reticle::before,
-.pq-reticle::after {
-    content: "";
-    position: absolute;
-    inset: 14px;
-    border-radius: inherit;
-    border: 1px dashed rgba(167, 139, 250, 0.58);
-}
-
-.pq-reticle::after {
-    inset: 41px;
-    border-style: solid;
-    border-color: rgba(52, 211, 153, 0.68);
-    box-shadow: 0 0 18px rgba(52, 211, 153, 0.35);
-}
-
-.pq-reticle i {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    display: block;
-    width: 1px;
-    height: 104px;
-    background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.85), transparent);
-    transform-origin: 50% 50%;
-}
-.pq-reticle i:nth-child(1) { transform: translate(-50%, -50%) rotate(0deg); }
-.pq-reticle i:nth-child(2) { transform: translate(-50%, -50%) rotate(60deg); }
-.pq-reticle i:nth-child(3) { transform: translate(-50%, -50%) rotate(120deg); }
-
-.pq-empty-kicker {
-    color: var(--pq-cyan-hot);
-    font-family: var(--pq-font-mono) !important;
-    font-size: 11px;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
+    background: var(--pq-card);
+    color: var(--pq-accent);
+    font-size: 17px;
 }
 
 .pq-empty-title {
     color: var(--pq-text);
-    font-family: var(--pq-font-display) !important;
-    font-size: 24px;
-    font-weight: 900;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
+    font-size: 18px;
+    font-weight: 650;
+}
+
+.pq-trace-empty p {
+    max-width: 280px;
+    margin: 0;
+    color: var(--pq-muted) !important;
+    font-size: 13px;
 }
 
 .pq-iter-card,
 .pq-alert-card {
-    position: relative;
-    overflow: hidden;
-    margin: 0 0 14px;
-    padding: 15px;
-    border: 1px solid rgba(34, 211, 238, 0.22);
-    border-radius: 18px;
-    background:
-        linear-gradient(145deg, rgba(8, 16, 32, 0.82), rgba(2, 6, 23, 0.58)),
-        radial-gradient(circle at 0% 0%, rgba(34, 211, 238, 0.13), transparent 34%),
-        radial-gradient(circle at 100% 0%, rgba(167, 139, 250, 0.11), transparent 34%);
-    box-shadow:
-        0 18px 44px rgba(0, 0, 0, 0.24),
-        inset 0 1px 0 rgba(255, 255, 255, 0.075),
-        inset 0 0 30px rgba(34, 211, 238, 0.035);
-}
-
-.pq-iter-card::before,
-.pq-alert-card::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) left top / 28px 1px no-repeat,
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) left top / 1px 28px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) right top / 28px 1px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) right top / 1px 28px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) left bottom / 28px 1px no-repeat,
-        linear-gradient(var(--pq-purple), var(--pq-purple)) left bottom / 1px 28px no-repeat,
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) right bottom / 28px 1px no-repeat,
-        linear-gradient(var(--pq-cyan), var(--pq-cyan)) right bottom / 1px 28px no-repeat;
-    opacity: 0.65;
-}
-
-.pq-iter-card::after,
-.pq-alert-card::after {
-    content: "";
-    position: absolute;
-    left: -30%;
-    top: 0;
-    width: 30%;
-    height: 100%;
-    pointer-events: none;
-    background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.09), transparent);
-    transform: skewX(-18deg);
-    animation: pq-card-sweep 5.2s ease-in-out infinite;
-}
-
-.pq-iter-scan {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.50;
-    background:
-        linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.075), transparent);
-    transform: translateY(-100%);
-    animation: pq-vertical-scan 4.6s ease-in-out infinite;
+    margin: 0 0 12px;
+    padding: 14px;
+    border: 1px solid rgba(229, 221, 200, 0.96);
+    border-radius: 15px;
+    background: var(--pq-card);
+    box-shadow: 0 5px 18px rgba(75, 62, 38, 0.045);
 }
 
 .pq-iter-head {
-    position: relative;
-    z-index: 1;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 12px;
     align-items: center;
-    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(229, 221, 200, 0.74);
 }
 
 .pq-iter-index {
-    width: 58px;
-    height: 58px;
+    width: 44px;
+    height: 44px;
     display: grid;
     place-items: center;
-    border: 1px solid rgba(34, 211, 238, 0.36);
-    border-radius: 16px;
-    background:
-        radial-gradient(circle, rgba(34, 211, 238, 0.16), transparent 72%),
-        rgba(2, 6, 23, 0.55);
-    box-shadow:
-        inset 0 0 18px rgba(34, 211, 238, 0.08),
-        0 0 18px rgba(34, 211, 238, 0.13);
+    border: 1px solid var(--pq-border);
+    border-radius: 12px;
+    background: rgba(255, 253, 248, 0.62);
 }
 
 .pq-iter-index span {
     display: block;
-    color: var(--pq-text-mute);
+    color: var(--pq-faint);
     font-family: var(--pq-font-mono) !important;
     font-size: 9px;
-    letter-spacing: 0.18em;
+    line-height: 1;
 }
 
 .pq-iter-index strong {
     display: block;
-    color: var(--pq-cyan-hot);
-    font-family: var(--pq-font-display) !important;
-    font-size: 22px;
+    color: var(--pq-text);
+    font-family: var(--pq-font-ui) !important;
+    font-size: 17px;
+    font-weight: 650;
     line-height: 1;
-    text-shadow: 0 0 12px rgba(34, 211, 238, 0.55);
 }
 
 .pq-iter-title {
@@ -1457,88 +1034,113 @@ button.example-chip:hover {
     align-items: center;
     justify-content: center;
     min-height: 22px;
-    padding: 4px 8px 3px;
-    border: 1px solid rgba(34, 211, 238, 0.25);
+    padding: 4px 8px;
+    border: 1px solid rgba(229, 221, 200, 0.92);
     border-radius: 999px;
-    background: rgba(2, 6, 23, 0.48);
-    color: var(--pq-cyan-hot);
+    background: rgba(255, 253, 248, 0.52);
+    color: var(--pq-muted);
     font-family: var(--pq-font-mono) !important;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.10em;
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
     line-height: 1;
-    text-transform: uppercase;
+    text-transform: lowercase;
     white-space: nowrap;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055);
 }
 
-.chip-time { color: #bae6fd; border-color: rgba(125, 211, 252, 0.38); }
-.chip-model { color: #cffafe; border-color: rgba(34, 211, 238, 0.46); background: rgba(34, 211, 238, 0.10); }
-.chip-repl { color: #ddd6fe; border-color: rgba(167, 139, 250, 0.46); background: rgba(167, 139, 250, 0.10); }
-.chip-stdout { color: #bbf7d0; border-color: rgba(52, 211, 153, 0.46); background: rgba(52, 211, 153, 0.10); }
-.chip-stderr,
-.chip-error { color: #fecdd3; border-color: rgba(251, 113, 133, 0.55); background: rgba(251, 113, 133, 0.11); }
-.chip-sub { color: #fde68a; border-color: rgba(251, 191, 36, 0.44); background: rgba(251, 191, 36, 0.10); }
-.chip-ready { color: #bbf7d0; border-color: rgba(52, 211, 153, 0.58); background: rgba(52, 211, 153, 0.12); }
-.chip-timeout { color: #fde68a; border-color: rgba(251, 191, 36, 0.58); background: rgba(251, 191, 36, 0.12); }
-.chip-idle { color: #cbd5e1; border-color: rgba(148, 163, 184, 0.28); background: rgba(148, 163, 184, 0.07); }
+.pq-chip-muted {
+    color: var(--pq-faint);
+}
+
+.pq-chip-error {
+    border-color: rgba(161, 77, 58, 0.24);
+    background: rgba(161, 77, 58, 0.08);
+    color: var(--pq-error);
+}
+
+.pq-chip-warning {
+    border-color: rgba(156, 106, 47, 0.24);
+    background: rgba(156, 106, 47, 0.08);
+    color: var(--pq-warning);
+}
+
+.pq-chip-ready {
+    border-color: rgba(217, 119, 87, 0.28);
+    background: var(--pq-accent-soft);
+    color: var(--pq-accent-2);
+}
 
 .pq-trace-module {
-    position: relative;
-    z-index: 1;
-    margin-top: 10px;
+    margin-top: 11px;
     padding: 11px;
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 14px;
-    background:
-        linear-gradient(135deg, rgba(2, 6, 23, 0.62), rgba(15, 23, 42, 0.36));
+    border: 1px solid rgba(229, 221, 200, 0.88);
+    border-radius: 13px;
+    background: rgba(255, 253, 248, 0.48);
 }
 
-.pq-model-module { border-left: 2px solid var(--pq-cyan); }
-.pq-repl-module { border-left: 2px solid var(--pq-purple); }
-.pq-stdout-module { border-left: 2px solid var(--pq-green); }
-.pq-stderr-module { border-left: 2px solid var(--pq-red); }
+.pq-model-module,
+.pq-repl-module,
+.pq-stdout-module,
+.pq-stderr-module {
+    border-left-width: 2px;
+}
+
+.pq-model-module {
+    border-left-color: rgba(217, 119, 87, 0.46);
+}
+
+.pq-repl-module {
+    border-left-color: rgba(117, 111, 99, 0.34);
+}
+
+.pq-stdout-module {
+    border-left-color: rgba(117, 111, 99, 0.34);
+}
+
+.pq-stderr-module {
+    border-left-color: rgba(161, 77, 58, 0.48);
+}
 
 .pq-module-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     margin-bottom: 8px;
+}
+
+.pq-module-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--pq-accent);
 }
 
 .pq-module-head strong {
     color: var(--pq-text) !important;
-    font-family: var(--pq-font-ui) !important;
     font-size: 13px;
-    letter-spacing: 0.06em;
+    font-weight: 650;
 }
 
 .pq-module-head em {
     margin-left: auto;
-    color: var(--pq-text-mute);
+    color: var(--pq-faint);
     font-family: var(--pq-font-mono) !important;
     font-size: 10px;
     font-style: normal;
-    letter-spacing: 0.10em;
-    text-transform: uppercase;
 }
 
 .pq-pre,
 .trace-panel pre {
-    position: relative;
     margin: 0 !important;
     padding: 12px 13px !important;
     overflow-x: auto !important;
     white-space: pre-wrap !important;
     word-break: break-word !important;
-    border: 1px solid rgba(34, 211, 238, 0.15) !important;
+    border: 1px solid rgba(229, 221, 200, 0.96) !important;
     border-radius: 12px !important;
-    background:
-        linear-gradient(180deg, rgba(2, 6, 23, 0.88), rgba(3, 7, 18, 0.82)) !important;
-    color: #dffcff !important;
-    box-shadow:
-        inset 0 0 24px rgba(34, 211, 238, 0.035),
-        inset 0 1px 0 rgba(255, 255, 255, 0.035) !important;
+    background: var(--pq-code) !important;
+    color: var(--pq-text) !important;
+    box-shadow: none !important;
 }
 
 .pq-pre code,
@@ -1548,31 +1150,25 @@ button.example-chip:hover {
     line-height: 1.62 !important;
 }
 
-.pq-model-pre { color: #cffafe !important; }
-.pq-code-pre { color: #ddd6fe !important; }
-.pq-stdout-pre { color: #bbf7d0 !important; }
 .pq-stderr-pre,
-.pq-error-pre { color: #fecdd3 !important; }
+.pq-error-pre {
+    color: #783B2D !important;
+}
 
 .pq-code-block {
-    position: relative;
-    z-index: 1;
     margin-top: 12px;
     overflow: hidden;
-    border: 1px solid rgba(167, 139, 250, 0.24);
-    border-radius: 16px;
-    background:
-        linear-gradient(135deg, rgba(15, 23, 42, 0.54), rgba(2, 6, 23, 0.42));
+    border: 1px solid rgba(229, 221, 200, 0.92);
+    border-radius: 14px;
+    background: rgba(246, 240, 230, 0.76);
 }
 
 .pq-code-block.has-error {
-    border-color: rgba(251, 113, 133, 0.36);
-    box-shadow: 0 0 22px rgba(251, 113, 133, 0.08);
+    border-color: rgba(161, 77, 58, 0.24);
 }
 
 .pq-code-block.is-final {
-    border-color: rgba(52, 211, 153, 0.34);
-    box-shadow: 0 0 22px rgba(52, 211, 153, 0.08);
+    border-color: rgba(217, 119, 87, 0.28);
 }
 
 .pq-code-block summary {
@@ -1580,13 +1176,12 @@ button.example-chip:hover {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    min-height: 42px;
-    padding: 10px 12px;
+    min-height: 40px;
+    padding: 9px 11px;
     cursor: pointer;
     user-select: none;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-    background:
-        linear-gradient(90deg, rgba(167, 139, 250, 0.10), transparent 72%);
+    border-bottom: 1px solid rgba(229, 221, 200, 0.72);
+    background: rgba(255, 253, 248, 0.36);
 }
 
 .pq-code-block summary::-webkit-details-marker {
@@ -1595,11 +1190,9 @@ button.example-chip:hover {
 
 .pq-code-block summary::after {
     content: "⌄";
-    color: var(--pq-cyan-hot);
-    font-family: var(--pq-font-display) !important;
-    font-size: 16px;
-    transition: transform 0.18s ease;
-    text-shadow: 0 0 12px rgba(34, 211, 238, 0.55);
+    color: var(--pq-muted);
+    font-size: 15px;
+    transition: transform 160ms ease;
 }
 
 .pq-code-block[open] summary::after {
@@ -1615,10 +1208,8 @@ button.example-chip:hover {
 
 .pq-summary-left strong {
     color: var(--pq-text) !important;
-    font-family: var(--pq-font-display) !important;
     font-size: 13px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: 650;
 }
 
 .pq-code-body {
@@ -1630,42 +1221,23 @@ button.example-chip:hover {
     align-items: center;
     gap: 8px;
     margin-top: 10px;
-    padding: 10px 12px;
-    border: 1px solid rgba(52, 211, 153, 0.28);
-    border-radius: 13px;
-    background:
-        linear-gradient(90deg, rgba(52, 211, 153, 0.12), rgba(34, 211, 238, 0.04));
-    color: #bbf7d0;
-    font-family: var(--pq-font-mono) !important;
-    font-size: 12px;
-}
-
-.pq-ready-line code {
-    color: #dcfce7 !important;
-}
-
-.pq-ready-pulse {
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
-    background: var(--pq-green);
-    box-shadow: 0 0 16px rgba(52, 211, 153, 0.80);
-    animation: pq-pulse-dot 1.4s ease-in-out infinite;
+    padding: 9px 11px;
+    border: 1px solid rgba(217, 119, 87, 0.24);
+    border-radius: 12px;
+    background: var(--pq-accent-soft);
+    color: var(--pq-accent-2);
+    font-size: 12.5px;
 }
 
 .pq-null-payload {
-    position: relative;
-    z-index: 1;
     display: flex;
     gap: 10px;
     align-items: center;
     margin-top: 10px;
-    color: var(--pq-text-dim);
+    color: var(--pq-muted);
 }
 
 .pq-alert-card header {
-    position: relative;
-    z-index: 1;
     display: flex;
     gap: 10px;
     align-items: center;
@@ -1674,204 +1246,55 @@ button.example-chip:hover {
 
 .pq-alert-card header strong {
     color: var(--pq-text) !important;
-    font-family: var(--pq-font-display) !important;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 14px;
+    font-weight: 650;
 }
 
 .pq-alert-error {
-    border-color: rgba(251, 113, 133, 0.36);
-    background:
-        linear-gradient(145deg, rgba(69, 10, 10, 0.25), rgba(2, 6, 23, 0.70)),
-        radial-gradient(circle at 0% 0%, rgba(251, 113, 133, 0.14), transparent 34%);
+    border-color: rgba(161, 77, 58, 0.24);
+    background: #F8F0EA;
 }
 
 .pq-alert-timeout {
-    border-color: rgba(251, 191, 36, 0.34);
-    background:
-        linear-gradient(145deg, rgba(69, 46, 10, 0.22), rgba(2, 6, 23, 0.70)),
-        radial-gradient(circle at 0% 0%, rgba(251, 191, 36, 0.13), transparent 34%);
+    border-color: rgba(156, 106, 47, 0.24);
+    background: #F8F1E4;
 }
-
-/* ===== Status bar =============================================== */
 
 .status-bar {
-    position: relative;
-    overflow: hidden;
-    margin-top: 16px;
-    padding: 13px 18px 13px 42px;
-    border: 1px solid rgba(34, 211, 238, 0.23);
-    border-radius: 18px;
-    background:
-        linear-gradient(90deg, rgba(34, 211, 238, 0.12), rgba(167, 139, 250, 0.055), rgba(2, 6, 23, 0.30)),
-        rgba(2, 6, 23, 0.54);
-    box-shadow:
-        0 0 28px rgba(34, 211, 238, 0.08),
-        inset 0 1px 0 rgba(255, 255, 255, 0.07);
-    backdrop-filter: blur(16px);
-}
-
-.status-bar::before {
-    content: "";
-    position: absolute;
-    left: 18px;
-    top: 50%;
-    width: 10px;
-    height: 10px;
-    border-radius: 999px;
-    background: var(--pq-cyan-hot);
-    box-shadow:
-        0 0 0 5px rgba(34, 211, 238, 0.10),
-        0 0 18px rgba(34, 211, 238, 0.92);
-    transform: translateY(-50%);
-    animation: pq-pulse-dot 1.5s ease-in-out infinite;
-}
-
-.status-bar::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: -45%;
-    width: 42%;
-    height: 100%;
-    pointer-events: none;
-    background: linear-gradient(90deg, transparent, rgba(103, 232, 249, 0.18), transparent);
-    transform: skewX(-20deg);
-    animation: pq-status-sweep 3.8s linear infinite;
+    margin-top: 14px;
+    padding: 10px 14px;
+    border: 1px solid rgba(229, 221, 200, 0.86);
+    border-radius: 14px;
+    background: rgba(248, 244, 237, 0.6);
+    color: var(--pq-muted);
 }
 
 .status-bar p {
-    position: relative;
-    z-index: 1;
     margin: 0 !important;
-    color: var(--pq-cyan-hot) !important;
+    color: var(--pq-muted) !important;
     font-family: var(--pq-font-mono) !important;
-    font-size: 12.5px !important;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
 }
 
-/* ===== Gradio internals polish ================================= */
-
-.dark .block,
-.dark .panel,
-.dark .form {
-    border-color: rgba(34, 211, 238, 0.16) !important;
+.pq-footer-hint {
+    margin: 12px 0 2px;
+    color: var(--pq-faint);
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
 }
-
-.dark label,
-.dark .label-wrap {
-    color: var(--pq-text-dim) !important;
-    font-family: var(--pq-font-mono) !important;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.dark a {
-    color: var(--pq-cyan-hot) !important;
-}
-
-.dark a:hover {
-    color: #cffafe !important;
-    text-shadow: 0 0 10px rgba(34, 211, 238, 0.55);
-}
-
-/* ===== Animations =============================================== */
-
-@keyframes pq-scanlines {
-    from { background-position: 0 0; }
-    to { background-position: 0 32px; }
-}
-
-@keyframes pq-nebula {
-    0% { transform: translate3d(-1.5%, -1%, 0) scale(1); opacity: 0.78; }
-    100% { transform: translate3d(1.2%, 1.6%, 0) scale(1.04); opacity: 1; }
-}
-
-@keyframes pq-global-sweep {
-    0%, 26% { transform: translateY(-160%) rotate(-7deg); opacity: 0; }
-    42% { opacity: 1; }
-    70%, 100% { transform: translateY(360%) rotate(-7deg); opacity: 0; }
-}
-
-@keyframes pq-border-rotate {
-    to { transform: rotate(360deg); }
-}
-
-@keyframes pq-banner-sweep {
-    0%, 42% { transform: translateX(-125%); opacity: 0; }
-    55% { opacity: 1; }
-    78%, 100% { transform: translateX(125%); opacity: 0; }
-}
-
-@keyframes pq-ticker {
-    from { transform: translateX(0); }
-    to { transform: translateX(-50%); }
-}
-
-@keyframes pq-pulse-dot {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.48; transform: scale(0.74); }
-}
-
-@keyframes pq-eq {
-    0%, 100% { transform: scaleY(0.78); filter: brightness(0.9); }
-    50% { transform: scaleY(1.18); filter: brightness(1.35); }
-}
-
-@keyframes pq-glitch-a {
-    0%, 88%, 100% { opacity: 0; clip-path: inset(0 0 0 0); transform: translate(0); }
-    90% { opacity: 0.82; clip-path: inset(16% 0 64% 0); transform: translate(-2px, -1px); }
-    92% { opacity: 0.58; clip-path: inset(72% 0 10% 0); transform: translate(2px, 1px); }
-    94% { opacity: 0; transform: translate(0); }
-}
-
-@keyframes pq-glitch-b {
-    0%, 82%, 100% { opacity: 0; clip-path: inset(0 0 0 0); transform: translate(0); }
-    84% { opacity: 0.70; clip-path: inset(42% 0 36% 0); transform: translate(2px, 1px); }
-    86% { opacity: 0.42; clip-path: inset(4% 0 82% 0); transform: translate(-1px, -1px); }
-    88% { opacity: 0; transform: translate(0); }
-}
-
-@keyframes pq-input-pulse {
-    0%, 100% { box-shadow: 0 0 0 1px rgba(103, 232, 249, 0.34), 0 0 18px rgba(34, 211, 238, 0.28), inset 0 0 22px rgba(34, 211, 238, 0.06); }
-    50% { box-shadow: 0 0 0 1px rgba(103, 232, 249, 0.72), 0 0 34px rgba(34, 211, 238, 0.55), inset 0 0 30px rgba(34, 211, 238, 0.12); }
-}
-
-@keyframes pq-button-sheen {
-    0%, 42% { transform: translateX(-125%); }
-    72%, 100% { transform: translateX(125%); }
-}
-
-@keyframes pq-spin {
-    to { transform: rotate(360deg); }
-}
-
-@keyframes pq-card-sweep {
-    0%, 45% { left: -35%; opacity: 0; }
-    58% { opacity: 1; }
-    82%, 100% { left: 120%; opacity: 0; }
-}
-
-@keyframes pq-vertical-scan {
-    0%, 35% { transform: translateY(-100%); opacity: 0; }
-    50% { opacity: 0.9; }
-    75%, 100% { transform: translateY(100%); opacity: 0; }
-}
-
-@keyframes pq-status-sweep {
-    from { left: -45%; }
-    to { left: 120%; }
-}
-
-/* ===== Responsive =============================================== */
 
 @media (max-width: 1160px) {
-    .banner-grid {
-        grid-template-columns: 1fr;
+    .gradio-container {
+        padding: 16px !important;
     }
-    .banner-metrics {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    .pq-chatbot,
+    .trace-panel {
+        min-height: 58vh !important;
+        height: 58vh !important;
+        max-height: 58vh !important;
     }
 }
 
@@ -1879,60 +1302,61 @@ button.example-chip:hover {
     .gradio-container {
         padding: 12px !important;
     }
-    .cyber-banner {
-        padding: 20px 18px 16px;
-        border-radius: 22px;
+
+    .pq-topbar {
+        align-items: flex-start;
+        padding-bottom: 14px;
     }
-    .banner-metrics {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    .pq-subtitle {
+        white-space: normal;
     }
-    .banner-title {
-        font-size: clamp(30px, 11vw, 48px);
+
+    .chat-deck,
+    .trace-deck {
+        padding: 12px !important;
+        border-radius: 18px;
     }
-    .pq-chatbot,
-    .trace-panel {
-        height: 62vh !important;
-        max-height: 62vh !important;
+
+    .panel-header {
+        display: block;
     }
+
     .pq-iter-head {
         grid-template-columns: auto minmax(0, 1fr);
     }
+
     .pq-iter-meta {
         grid-column: 1 / -1;
         justify-content: flex-start;
     }
-}
 
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        scroll-behavior: auto !important;
+    .input-console {
+        bottom: 8px;
     }
 }
 """
 
-# JS forces dark mode so the theme tokens (background, text) take dark values
-# even if the user's browser is in light mode. Fonts are loaded via <head>, not
-# theme font tuples, avoiding Gradio Theme equality issues.
 _HEAD = """
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <script>
 (() => {
-    const forceDark = () => {
-        document.documentElement.classList.add("dark");
-        document.documentElement.style.colorScheme = "dark";
+    const keepLight = () => {
+        document.documentElement.classList.remove("dark");
+        document.documentElement.style.colorScheme = "light";
         if (document.body) {
-            document.body.classList.add("dark");
-            document.body.style.colorScheme = "dark";
+            document.body.classList.remove("dark");
+            document.body.style.colorScheme = "light";
         }
     };
-    forceDark();
-    window.addEventListener("DOMContentLoaded", forceDark);
+    keepLight();
+    window.addEventListener("DOMContentLoaded", () => {
+        keepLight();
+        const observer = new MutationObserver(keepLight);
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+        if (document.body) {
+            observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+        }
+    });
 })();
 </script>
 """
@@ -1950,57 +1374,22 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
     n_papers = len(qa.papers)
     model_name = qa.config.model_name
 
-    safe_title = _escape_html(str(banner_title))
-    safe_title_upper = _escape_html(str(banner_title).upper())
+    display_title = _display_title(str(banner_title))
+    safe_title = _escape_html(display_title)
     safe_model = _escape_html(str(model_name))
 
-    # Gradio 6.0 moved `theme` and `css` from Blocks() to launch(); main()
-    # forwards them to demo.launch(...). Do not pass theme/css/head here.
     with gr.Blocks(title=banner_title) as demo:
         gr.HTML(
             f"""
-            <div class="cyber-banner">
-                <span class="hud-corner tl"></span>
-                <span class="hud-corner tr"></span>
-                <span class="hud-corner bl"></span>
-                <span class="hud-corner br"></span>
-                <div class="banner-noise"></div>
-                <div class="banner-grid">
-                    <div class="banner-identity">
-                        <div class="banner-eyebrow"><span class="banner-dot"></span>PAPERS_QA // RESEARCH RAG TERMINAL</div>
-                        <div><span class="banner-title" data-text="{safe_title_upper}">{safe_title_upper}</span></div>
-                        <p class="banner-subtitle">Recursive language models · 中文问答 · 英文论文语料 · live reasoning trace</p>
-                        <div class="banner-ticker" aria-hidden="true">
-                            <span>
-                                VECTOR CACHE ONLINE /// SEMANTIC ROUTER ARMED /// CORPUS INDEX LOCKED /// PYTHON REPL SANDBOX READY /// TRACE TELEMETRY STREAMING /// VECTOR CACHE ONLINE /// SEMANTIC ROUTER ARMED /// CORPUS INDEX LOCKED /// PYTHON REPL SANDBOX READY /// TRACE TELEMETRY STREAMING ///
-                            </span>
-                        </div>
-                    </div>
-                    <div class="banner-metrics">
-                        <div class="metric">
-                            <span class="k">STATUS</span>
-                            <strong><span class="banner-dot"></span>ONLINE</strong>
-                            <em>secure channel</em>
-                            <div class="metric-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                        </div>
-                        <div class="metric">
-                            <span class="k">CORPUS</span>
-                            <strong>{n_papers} PAPERS</strong>
-                            <em>indexed memory</em>
-                        </div>
-                        <div class="metric">
-                            <span class="k">MODEL</span>
-                            <strong title="{safe_model}">{safe_model}</strong>
-                            <em>inference core</em>
-                        </div>
-                        <div class="metric">
-                            <span class="k">CONSOLE</span>
-                            <strong>{safe_title}</strong>
-                            <em>hud interface</em>
-                        </div>
+            <header class="pq-topbar">
+                <div class="pq-brand">
+                    <div class="pq-glyph" aria-hidden="true">✳</div>
+                    <div class="pq-brand-copy">
+                        <h1>{safe_title}</h1>
+                        <p class="pq-subtitle">Recursive Language Models · {n_papers} NN papers · <span title="{safe_model}">{safe_model}</span></p>
                     </div>
                 </div>
-            </div>
+            </header>
             """
         )
 
@@ -2010,37 +1399,34 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
                     """
                     <div class="panel-header">
                         <div>
-                            <span class="panel-kicker">COMMS://CHAT</span>
-                            <strong>Dialogue Console</strong>
+                            <span class="panel-kicker">Chat</span>
+                            <strong>对话</strong>
+                            <p>用中文询问论文、方法和实验细节。</p>
                         </div>
-                        <div class="signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
                     </div>
                     """
                 )
-                # Gradio 6.x: Chatbot only accepts the messages format
-                # (list[{"role", "content"}]); the legacy `type` kwarg was
-                # removed. Don't pass it -- our handler already emits dicts.
                 chatbot = gr.Chatbot(
                     label="对话",
                     show_label=False,
-                    height="70vh",
+                    height="66vh",
                     elem_classes=["pq-chatbot"],
                 )
                 with gr.Row(elem_classes=["input-console"]):
                     msg = gr.Textbox(
-                        placeholder="> 输入中文问题 / ENTER TO TRANSMIT QUERY VECTOR …",
+                        placeholder="回复 papers_qa…",
                         show_label=False,
-                        scale=8,
+                        scale=10,
                         autofocus=True,
                         lines=2,
                         max_lines=8,
                         elem_classes=["pq-prompt"],
                     )
-                    submit = gr.Button("⏵ EXEC", variant="primary", scale=1, elem_classes=["pq-submit"])
-                    clear = gr.Button("✕ CLR", variant="secondary", scale=1, elem_classes=["pq-clear"])
-                with gr.Accordion("◇ QUICKLOAD PROMPTS", open=False, elem_classes=["example-drawer"]):
+                    submit = gr.Button("▲", variant="primary", scale=1, elem_classes=["pq-submit"])
+                    clear = gr.Button("清空", variant="secondary", scale=1, elem_classes=["pq-clear"])
+                with gr.Accordion("示例问题", open=False, elem_classes=["example-drawer"]):
                     for ex in _EXAMPLES:
-                        ex_btn = gr.Button(f"↳ {ex}", size="sm", elem_classes=["example-chip"])
+                        ex_btn = gr.Button(ex, size="sm", elem_classes=["example-chip"])
                         ex_btn.click(lambda e=ex: e, outputs=msg)
 
             with gr.Column(scale=1, elem_classes=["trace-deck"]):
@@ -2048,10 +1434,10 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
                     """
                     <div class="panel-header">
                         <div>
-                            <span class="panel-kicker">TRACE://REASONING</span>
-                            <strong>Iteration Telemetry</strong>
+                            <span class="panel-kicker">Reasoning</span>
+                            <strong>推理详情</strong>
+                            <p>检索、代码执行与中间推理会实时展开。</p>
                         </div>
-                        <div class="signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
                     </div>
                     """
                 )
@@ -2062,10 +1448,11 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
                 )
 
         status = gr.Markdown(
-            value="▸ READY · SYSTEM NOMINAL",
+            value="准备就绪",
             elem_classes=["status-bar"],
             sanitize_html=False,
         )
+        gr.HTML('<div class="pq-footer-hint">papers_qa 可能会犯错，请核实关键数据</div>')
 
         submit_event = submit.click(
             handler,
@@ -2083,7 +1470,7 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
         msg_submit_event.then(lambda: "", outputs=msg)
 
         def do_clear() -> tuple[list, str, str, str]:
-            return [], _WAITING_TRACE, "▸ READY · SYSTEM NOMINAL", ""
+            return [], _WAITING_TRACE, "准备就绪", ""
 
         clear.click(do_clear, outputs=[chatbot, trace, status, msg])
 
@@ -2139,66 +1526,53 @@ def main() -> int:
     port = args.port or int(os.environ.get("PAPERS_QA_GRADIO_PORT", "7860"))
     host = args.host or os.environ.get("PAPERS_QA_GRADIO_HOST", "127.0.0.1")
 
-    # Gradio's Theme equality check (used for "is this a builtin theme") will
-    # crash on raw-string fonts: it calls Font.__eq__ which expects ``other``
-    # to have ``.name``. CSS/head handle fonts, so theme fonts remain default.
     theme = gr.themes.Base(
-        primary_hue="cyan",
-        secondary_hue="purple",
-        neutral_hue="slate",
+        primary_hue="orange",
+        secondary_hue="stone",
+        neutral_hue="stone",
     ).set(
-        # Body
-        body_background_fill_dark="#020617",
-        body_text_color_dark="#e5f6ff",
-        body_text_color_subdued_dark="#93a4bc",
-        # Backgrounds
-        background_fill_primary_dark="#07111f",
-        background_fill_secondary_dark="#020617",
-        # Blocks (panels including the Chatbot)
-        block_background_fill_dark="#081020",
-        block_border_color_dark="rgba(34, 211, 238, 0.26)",
-        block_label_background_fill_dark="#020617",
-        block_label_text_color_dark="#93a4bc",
-        block_title_text_color_dark="#67e8f9",
-        # Borders + accent
-        border_color_primary_dark="rgba(148, 163, 184, 0.14)",
-        border_color_accent_dark="#22d3ee",
-        border_color_accent_subdued_dark="rgba(34, 211, 238, 0.42)",
-        color_accent_soft_dark="rgba(34, 211, 238, 0.14)",
-        # Code & links
-        code_background_fill_dark="#020617",
-        link_text_color_dark="#22d3ee",
-        link_text_color_hover_dark="#67e8f9",
-        link_text_color_active_dark="#22d3ee",
-        link_text_color_visited_dark="#a78bfa",
-        # Inputs
-        input_background_fill_dark="#020617",
-        input_background_fill_focus_dark="#020617",
-        input_background_fill_hover_dark="#071426",
-        input_border_color_dark="rgba(148, 163, 184, 0.18)",
-        input_border_color_focus_dark="#22d3ee",
-        input_border_color_hover_dark="rgba(34, 211, 238, 0.48)",
-        # Buttons (primary = cyan filled, secondary = ghost)
-        button_primary_background_fill_dark="linear-gradient(135deg, #67e8f9, #22d3ee 45%, #a78bfa)",
-        button_primary_background_fill_hover_dark="linear-gradient(135deg, #cffafe, #67e8f9 45%, #c4b5fd)",
-        button_primary_text_color_dark="#021018",
-        button_primary_border_color_dark="transparent",
-        button_secondary_background_fill_dark="rgba(2, 6, 23, 0.35)",
-        button_secondary_background_fill_hover_dark="rgba(34, 211, 238, 0.09)",
-        button_secondary_text_color_dark="#93a4bc",
-        button_secondary_text_color_hover_dark="#67e8f9",
-        button_secondary_border_color_dark="rgba(148, 163, 184, 0.24)",
-        button_secondary_border_color_hover_dark="rgba(34, 211, 238, 0.58)",
-        # Panels (accordion etc.)
-        panel_background_fill_dark="#081020",
-        panel_border_color_dark="rgba(148, 163, 184, 0.14)",
-        # Tables
-        table_text_color_dark="#e5f6ff",
-        table_border_color_dark="rgba(148, 163, 184, 0.18)",
-        table_even_background_fill_dark="#020617",
-        table_odd_background_fill_dark="#081020",
-        # Stats
-        stat_background_fill_dark="rgba(34, 211, 238, 0.07)",
+        body_background_fill="#F0EDE3",
+        body_text_color="#1F1E1A",
+        body_text_color_subdued="#756F63",
+        background_fill_primary="#F0EDE3",
+        background_fill_secondary="#EBE6D7",
+        block_background_fill="#F8F4ED",
+        block_border_color="#E5DDC8",
+        block_label_background_fill="#F8F4ED",
+        block_label_text_color="#756F63",
+        block_title_text_color="#1F1E1A",
+        border_color_primary="#E5DDC8",
+        border_color_accent="#D97757",
+        border_color_accent_subdued="rgba(217, 119, 87, 0.25)",
+        color_accent_soft="rgba(217, 119, 87, 0.11)",
+        code_background_fill="#F2EDE0",
+        link_text_color="#9A553F",
+        link_text_color_hover="#C66A4A",
+        link_text_color_active="#C66A4A",
+        link_text_color_visited="#8B5E4A",
+        input_background_fill="#FFFDF8",
+        input_background_fill_focus="#FFFDF8",
+        input_background_fill_hover="#FFFDF8",
+        input_border_color="#E5DDC8",
+        input_border_color_focus="#D97757",
+        input_border_color_hover="rgba(217, 119, 87, 0.42)",
+        button_primary_background_fill="#D97757",
+        button_primary_background_fill_hover="#C66A4A",
+        button_primary_text_color="#FFFDF8",
+        button_primary_border_color="transparent",
+        button_secondary_background_fill="transparent",
+        button_secondary_background_fill_hover="rgba(229, 221, 200, 0.34)",
+        button_secondary_text_color="#756F63",
+        button_secondary_text_color_hover="#1F1E1A",
+        button_secondary_border_color="transparent",
+        button_secondary_border_color_hover="transparent",
+        panel_background_fill="#F8F4ED",
+        panel_border_color="#E5DDC8",
+        table_text_color="#1F1E1A",
+        table_border_color="#E5DDC8",
+        table_even_background_fill="#FFFDF8",
+        table_odd_background_fill="#F8F4ED",
+        stat_background_fill="rgba(217, 119, 87, 0.08)",
     )
 
     log.info("Launching: share=%s host=%s port=%s", share, host, port)
