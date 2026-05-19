@@ -10,6 +10,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0.0", "pytest-asyncio>=0.24.0"]
+ui = ["gradio>=4.44.0"]
 
 [tool.uv.sources]
 rlms = { path = "../rlm", editable = true }
