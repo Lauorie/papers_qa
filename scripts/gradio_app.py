@@ -443,10 +443,10 @@ body {
 }
 
 .gradio-container {
-    max-width: 1680px !important;
+    max-width: 100% !important;
     min-height: 100vh;
     margin: 0 auto !important;
-    padding: 22px 28px 18px !important;
+    padding: 22px 40px 18px !important;
     background: transparent !important;
     color: var(--pq-text) !important;
     font-family: var(--pq-font-ui) !important;
@@ -628,11 +628,12 @@ body {
     .bubble.bot
 ) {
     position: relative !important;
-    align-self: flex-start !important;
-    max-width: min(860px, calc(100% - 54px)) !important;
-    margin-left: 42px !important;
-    margin-right: auto !important;
-    padding: 13px 15px !important;
+    align-self: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding: 14px 18px !important;
     border: 1px solid rgba(229, 221, 200, 0.92) !important;
     background: var(--pq-card) !important;
 }
@@ -659,76 +660,8 @@ body {
     background: #F8F4ED !important;
 }
 
-.pq-chatbot :is(
-    .user .message,
-    .user .bubble,
-    [data-testid="user"] .message,
-    [data-testid="user"] .bubble,
-    .message.user,
-    .bubble.user
-)::before {
-    content: "Q";
-    position: absolute;
-    top: 2px;
-    left: -42px;
-    width: 25px;
-    height: 25px;
-    display: grid;
-    place-items: center;
-    border-radius: 999px;
-    background: #1F1E1A;
-    color: #FFFDF8;
-    font-size: 12px;
-    font-weight: 650;
-    line-height: 1;
-}
-
-.pq-chatbot :is(
-    .bot .message,
-    .bot .bubble,
-    [data-testid="bot"] .message,
-    [data-testid="bot"] .bubble,
-    .message.bot,
-    .bubble.bot
-)::before {
-    content: "✳";
-    position: absolute;
-    top: 2px;
-    left: -42px;
-    width: 25px;
-    height: 25px;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--pq-border);
-    border-radius: 999px;
-    background: var(--pq-card);
-    color: var(--pq-accent);
-    font-size: 12px;
-    line-height: 1;
-}
-
-.pq-chatbot :is(
-    .bot .message,
-    .bot .bubble,
-    [data-testid="bot"] .message,
-    [data-testid="bot"] .bubble,
-    .message.bot,
-    .bubble.bot
-)::after {
-    content: "复制  |  重试  |  👍  |  👎";
-    display: block;
-    width: fit-content;
-    margin-top: 12px;
-    padding: 4px 8px;
-    border: 1px solid rgba(229, 221, 200, 0.85);
-    border-radius: 999px;
-    background: rgba(255, 253, 248, 0.58);
-    color: var(--pq-faint);
-    font-family: var(--pq-font-mono) !important;
-    font-size: 10.5px;
-    letter-spacing: 0.01em;
-    line-height: 1.2;
-}
+/* Duplicate avatars + action-pill chips were removed — Gradio's Chatbot
+   renders its own avatar and copy/retry buttons natively in 6.x. */
 
 .pq-chatbot .message p,
 .pq-chatbot .bubble p {
