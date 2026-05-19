@@ -190,11 +190,8 @@ def make_chat_handler(qa: PapersQA):
 
 
 _CSS = """
-/* =====  深太空 · 霔青 主题  ===================================== */
-:root, .dark, body.dark, gradio-app, .gradio-container {
-    --pq-bg: #0a0e1a;
-    --pq-bg-soft: #0f1525;
-    --pq-bg-card: rgba(34, 211, 238, 0.035);
+/* =====  Shared color variables  ================================ */
+:root, .dark {
     --pq-cyan: #22d3ee;
     --pq-cyan-soft: rgba(34, 211, 238, 0.18);
     --pq-cyan-glow: rgba(34, 211, 238, 0.35);
@@ -202,32 +199,23 @@ _CSS = """
     --pq-text: #e2e8f0;
     --pq-text-dim: #94a3b8;
     --pq-text-mute: #64748b;
-    --pq-border: rgba(34, 211, 238, 0.25);
+    --pq-border: rgba(34, 211, 238, 0.22);
     --pq-border-soft: rgba(148, 163, 184, 0.12);
     --pq-success: #34d399;
-    --pq-warn: #fbbf24;
-    --pq-error: #f87171;
 }
 
-/* Force dark background everywhere Gradio paints */
-html, body, .gradio-container, gradio-app, .app {
-    background: var(--pq-bg) !important;
-    color: var(--pq-text) !important;
-    font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-}
-
-/* Subtle dotted grid backdrop */
-gradio-app::before, body::before {
+/* Subtle dotted grid backdrop (uses pseudo-element so it doesn't fight
+   Gradio's body styling) */
+.gradio-container::before {
     content: "";
     position: fixed;
     inset: 0;
-    background-image: radial-gradient(rgba(148, 163, 184, 0.18) 1px, transparent 1px);
-    background-size: 22px 22px;
+    background-image: radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+    background-size: 26px 26px;
     opacity: 0.05;
     pointer-events: none;
     z-index: 0;
 }
-
 .gradio-container {
     max-width: 1800px !important;
     margin: 0 auto !important;
@@ -275,12 +263,7 @@ gradio-app::before, body::before {
     color: var(--pq-text-dim);
     letter-spacing: 0.4px;
 }
-.banner-stat {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    line-height: 1.3;
-}
+.banner-stat { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
 .banner-stat .k { color: var(--pq-text-mute); font-size: 10px; text-transform: uppercase; }
 .banner-stat .v { color: var(--pq-cyan); font-size: 13px; font-weight: 600; }
 .banner-dot {
@@ -298,106 +281,17 @@ gradio-app::before, body::before {
     50% { opacity: 0.45; }
 }
 
-/* =====  Main row fills viewport on big screens  ================= */
-.main-stretch {
-    min-height: calc(100vh - 230px);
-    align-items: stretch !important;
-}
-.main-stretch > .gr-column,
-.main-stretch > [class*="column"] {
-    display: flex !important;
-    flex-direction: column !important;
-}
-
-/* =====  Chatbot panel  ========================================= */
-[data-testid="chatbot"], .chatbot, .bubble-wrap {
-    background: var(--pq-bg-soft) !important;
-    border: 1px solid var(--pq-border-soft) !important;
-    border-radius: 10px !important;
-    flex: 1 1 auto !important;
-    min-height: 520px !important;
-}
-.message.user, .user-row, [data-testid="user"] {
-    background: rgba(34, 211, 238, 0.10) !important;
-    border-left: 2px solid var(--pq-cyan) !important;
-    color: var(--pq-text) !important;
-}
-.message.bot, .bot-row, [data-testid="bot"] {
-    background: rgba(167, 139, 250, 0.07) !important;
-    border-left: 2px solid var(--pq-purple) !important;
-    color: var(--pq-text) !important;
-}
-.message-content, .bubble {
-    color: var(--pq-text) !important;
-}
-.bubble pre, .message pre {
-    background: #050810 !important;
-    border: 1px solid var(--pq-border-soft) !important;
-    border-radius: 6px !important;
-    padding: 10px !important;
-    color: var(--pq-cyan) !important;
-}
-.bubble code, .message code {
-    color: var(--pq-cyan) !important;
-    background: rgba(34, 211, 238, 0.08) !important;
-    padding: 1px 5px;
-    border-radius: 3px;
-}
-
-/* =====  Input row  ============================================= */
-textarea, input[type="text"] {
-    background: var(--pq-bg-soft) !important;
-    color: var(--pq-text) !important;
-    border: 1px solid var(--pq-border-soft) !important;
-    border-radius: 8px !important;
-    font-family: 'Inter', 'PingFang SC', sans-serif !important;
-}
-textarea:focus, input[type="text"]:focus {
-    border-color: var(--pq-cyan) !important;
-    box-shadow: 0 0 0 2px var(--pq-cyan-soft), 0 0 14px var(--pq-cyan-glow) !important;
-    outline: none !important;
-}
-
-/* =====  Buttons  =============================================== */
-button.primary, button[variant="primary"], .primary {
-    background: linear-gradient(135deg, var(--pq-cyan), #0ea5b5) !important;
-    color: #06141a !important;
-    border: none !important;
-    font-weight: 600 !important;
-    letter-spacing: 0.3px;
-    box-shadow: 0 0 16px var(--pq-cyan-glow) !important;
-    transition: all 0.15s ease;
-}
-button.primary:hover { transform: translateY(-1px); box-shadow: 0 0 22px var(--pq-cyan-glow) !important; }
-button.secondary, button[variant="secondary"], .secondary {
-    background: transparent !important;
-    color: var(--pq-text-dim) !important;
-    border: 1px solid var(--pq-border-soft) !important;
-}
-button.secondary:hover { color: var(--pq-cyan) !important; border-color: var(--pq-cyan) !important; }
-
-/* =====  Accordion / examples  ================================== */
-.accordion, [class*="accordion"] {
-    background: var(--pq-bg-soft) !important;
-    border: 1px solid var(--pq-border-soft) !important;
-    border-radius: 8px !important;
-}
-.accordion summary { color: var(--pq-text-dim) !important; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
-
 /* =====  Trace panel  =========================================== */
 .trace-panel {
-    flex: 1 1 auto;
-    min-height: 520px;
-    max-height: calc(100vh - 260px);
+    height: 70vh;
+    max-height: 70vh;
     overflow-y: auto;
-    background: var(--pq-bg-soft);
     border: 1px solid var(--pq-border);
     border-radius: 10px;
-    box-shadow: 0 0 24px rgba(34, 211, 238, 0.06), inset 0 1px 0 rgba(34, 211, 238, 0.08);
+    box-shadow: 0 0 24px rgba(34, 211, 238, 0.05), inset 0 1px 0 rgba(34, 211, 238, 0.08);
     padding: 14px 16px;
     font-family: 'JetBrains Mono', 'SF Mono', monospace;
     font-size: 12.5px;
-    color: var(--pq-text) !important;
 }
 .trace-panel h3 {
     color: var(--pq-cyan) !important;
@@ -411,7 +305,7 @@ button.secondary:hover { color: var(--pq-cyan) !important; border-color: var(--p
 .trace-panel details {
     margin: 8px 0;
     padding: 10px 12px;
-    background: var(--pq-bg-card);
+    background: rgba(34, 211, 238, 0.04);
     border-left: 2px solid var(--pq-cyan);
     border-radius: 4px;
 }
@@ -422,31 +316,18 @@ button.secondary:hover { color: var(--pq-cyan) !important; border-color: var(--p
     letter-spacing: 0.3px;
 }
 .trace-panel pre {
-    background: #050810 !important;
-    border: 1px solid var(--pq-border-soft) !important;
-    padding: 10px !important;
+    border: 1px solid var(--pq-border-soft);
+    padding: 10px;
     border-radius: 4px;
     overflow-x: auto;
     font-size: 11.5px;
     color: var(--pq-cyan);
 }
-.trace-panel code {
-    font-size: 12px;
-    color: var(--pq-cyan);
-}
-.trace-panel strong {
-    color: var(--pq-purple);
-    font-weight: 600;
-}
-.trace-panel p { color: var(--pq-text) !important; margin: 6px 0; }
-
-/* Scrollbar */
+.trace-panel code { font-size: 12px; color: var(--pq-cyan); }
+.trace-panel strong { color: var(--pq-purple); font-weight: 600; }
 .trace-panel::-webkit-scrollbar { width: 8px; }
 .trace-panel::-webkit-scrollbar-track { background: transparent; }
-.trace-panel::-webkit-scrollbar-thumb {
-    background: var(--pq-border);
-    border-radius: 4px;
-}
+.trace-panel::-webkit-scrollbar-thumb { background: var(--pq-border); border-radius: 4px; }
 .trace-panel::-webkit-scrollbar-thumb:hover { background: var(--pq-cyan); }
 
 /* Section header above trace */
@@ -472,23 +353,20 @@ button.secondary:hover { color: var(--pq-cyan) !important; border-color: var(--p
     border-radius: 6px;
     font-family: 'JetBrains Mono', 'SF Mono', monospace;
     font-size: 12.5px;
-    color: var(--pq-text) !important;
     letter-spacing: 0.3px;
 }
-.status-bar * { color: var(--pq-text) !important; }
 .status-bar p { margin: 0 !important; }
 
-/* =====  Labels / headers in the page  ========================== */
-label, .label, .gr-block-label {
-    color: var(--pq-text-dim) !important;
-    font-family: 'JetBrains Mono', monospace !important;
-    font-size: 11px !important;
-    text-transform: uppercase;
-    letter-spacing: 1px;
+/* =====  Light touches on Gradio internals  ===================== */
+/* Stretch chatbot inner content to fill its 70vh container */
+.dark .bubble-wrap, .dark .panel-wrap, .dark .gradio-chatbot .wrap { height: 100% !important; }
+/* Cyan accent on focused inputs */
+.dark textarea:focus, .dark input[type="text"]:focus, .dark input[type="search"]:focus {
+    box-shadow: 0 0 0 1px var(--pq-cyan-soft), 0 0 10px var(--pq-cyan-glow) !important;
 }
-
-/* Markdown text content overrides */
-.markdown { color: var(--pq-text); }
+/* Primary button: a tiny glow halo on top of the theme gradient */
+.dark .primary { box-shadow: 0 0 18px var(--pq-cyan-glow) !important; }
+.dark .primary:hover { box-shadow: 0 0 26px var(--pq-cyan-glow) !important; }
 """
 
 # JS that pulls forced dark mode so the theme tokens (background, text)
@@ -548,9 +426,12 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
                 # Gradio 6.x: Chatbot only accepts the messages format
                 # (list[{"role", "content"}]); the legacy `type` kwarg was
                 # removed. Don't pass it -- our handler already emits dicts.
+                # height accepts a CSS string in Gradio 6.x; "70vh" makes the
+                # chat panel fill the bulk of the viewport on big screens.
                 chatbot = gr.Chatbot(
                     label="对话",
                     show_label=False,
+                    height="70vh",
                 )
                 with gr.Row():
                     msg = gr.Textbox(
@@ -659,6 +540,59 @@ def main() -> int:
         secondary_hue="purple",
         neutral_hue="slate",
         radius_size="md",
+    ).set(
+        # Body
+        body_background_fill_dark="#0a0e1a",
+        body_text_color_dark="#e2e8f0",
+        body_text_color_subdued_dark="#94a3b8",
+        # Backgrounds
+        background_fill_primary_dark="#0f1525",
+        background_fill_secondary_dark="#0a0e1a",
+        # Blocks (panels including the Chatbot)
+        block_background_fill_dark="#0f1525",
+        block_border_color_dark="rgba(34, 211, 238, 0.22)",
+        block_label_background_fill_dark="#0a0e1a",
+        block_label_text_color_dark="#94a3b8",
+        block_title_text_color_dark="#22d3ee",
+        # Borders + accent
+        border_color_primary_dark="rgba(148, 163, 184, 0.12)",
+        border_color_accent_dark="#22d3ee",
+        border_color_accent_subdued_dark="rgba(34, 211, 238, 0.35)",
+        color_accent_soft_dark="rgba(34, 211, 238, 0.12)",
+        # Code & links
+        code_background_fill_dark="#050810",
+        link_text_color_dark="#22d3ee",
+        link_text_color_hover_dark="#67e8f9",
+        link_text_color_active_dark="#22d3ee",
+        link_text_color_visited_dark="#a78bfa",
+        # Inputs
+        input_background_fill_dark="#0f1525",
+        input_background_fill_focus_dark="#0f1525",
+        input_background_fill_hover_dark="#101a2e",
+        input_border_color_dark="rgba(148, 163, 184, 0.18)",
+        input_border_color_focus_dark="#22d3ee",
+        input_border_color_hover_dark="rgba(34, 211, 238, 0.45)",
+        # Buttons (primary = cyan filled, secondary = ghost)
+        button_primary_background_fill_dark="linear-gradient(135deg, #22d3ee, #0ea5b5)",
+        button_primary_background_fill_hover_dark="linear-gradient(135deg, #67e8f9, #22d3ee)",
+        button_primary_text_color_dark="#06141a",
+        button_primary_border_color_dark="transparent",
+        button_secondary_background_fill_dark="transparent",
+        button_secondary_background_fill_hover_dark="rgba(34, 211, 238, 0.08)",
+        button_secondary_text_color_dark="#94a3b8",
+        button_secondary_text_color_hover_dark="#22d3ee",
+        button_secondary_border_color_dark="rgba(148, 163, 184, 0.22)",
+        button_secondary_border_color_hover_dark="rgba(34, 211, 238, 0.55)",
+        # Panels (accordion etc.)
+        panel_background_fill_dark="#0f1525",
+        panel_border_color_dark="rgba(148, 163, 184, 0.12)",
+        # Tables
+        table_text_color_dark="#e2e8f0",
+        table_border_color_dark="rgba(148, 163, 184, 0.18)",
+        table_even_background_fill_dark="#0a0e1a",
+        table_odd_background_fill_dark="#0f1525",
+        # Stats
+        stat_background_fill_dark="rgba(34, 211, 238, 0.06)",
     )
 
     log.info("Launching: share=%s host=%s port=%s", share, host, port)
