@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -17,8 +18,10 @@ from papers_qa.search import build_search_tool
 # Low temperature for near-deterministic answers. Strictly 0 would make the
 # iterative RLM agent loop on identical code blocks; 0.2 is enough jitter to
 # break ties while still suppressing the hallucination-prone high-temperature
-# defaults of upstream providers.
-apply_temperature_patch(temperature=0.2)
+# defaults of upstream providers. Override via PAPERS_QA_TEMPERATURE env var.
+apply_temperature_patch(
+    temperature=float(os.environ.get("PAPERS_QA_TEMPERATURE", "0.2"))
+)
 
 logger = logging.getLogger(__name__)
 
