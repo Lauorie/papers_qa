@@ -57,9 +57,9 @@ def test_optional_float_handles_empty_string(monkeypatch, tmp_path):
     assert cfg.max_timeout_s is None
 
 
-def test_default_model_is_gemini_flash_lite(monkeypatch, tmp_path):
+def test_default_model_is_deepseek_v4_flash(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     monkeypatch.setenv("PAPERS_QA_PAPERS_DIR", str(tmp_path))
     monkeypatch.delenv("PAPERS_QA_MODEL", raising=False)
     cfg = PapersQAConfig.from_env(env_file=str(tmp_path / "nonexistent.env"))
-    assert cfg.model_name == "google/gemini-3.1-flash-lite"
+    assert cfg.model_name == "deepseek/deepseek-v4-flash"
