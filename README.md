@@ -32,6 +32,25 @@ Output:
 {"id": "q1", "question": "...", "answer": "...", "cost_usd": 0.013, "duration_s": 42.1, "error": null}
 ```
 
+## Web UI
+
+A Gradio web UI is also available. Install the optional extra and launch:
+
+```bash
+uv pip install -e ".[ui]"
+python scripts/gradio_app.py            # local on 127.0.0.1:7860
+python scripts/gradio_app.py --share    # public *.gradio.live link (no auth!)
+```
+
+The UI splits left-right: chat on the left, live per-iteration reasoning
+trace on the right. Each iteration card shows the model's response, every
+```repl code block executed, its stdout/stderr, and any sub-LLM calls.
+
+**Warning:** `--share` produces an authenticationless public link. Anyone
+with the URL can burn your API budget. Keep `PAPERS_QA_MAX_BUDGET_USD` low
+and rotate your key if the link leaks. `share=True` also exposes the
+contents of `PAPERS_QA_PAPERS_DIR` via Gradio's file server.
+
 ## How it works
 
 1. All `*.md` files under `PAPERS_QA_PAPERS_DIR` are loaded into a `dict[paper_id, text]` (paper_id is filename without `.md`).
