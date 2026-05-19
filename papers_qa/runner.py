@@ -10,8 +10,15 @@ from rlm.logger import RLMLogger
 
 from papers_qa.config import PapersQAConfig
 from papers_qa.loader import load_papers
+from papers_qa.openai_patch import apply_temperature_patch
 from papers_qa.prompts import build_bilingual_system_prompt
 from papers_qa.search import build_search_tool
+
+# Low temperature for near-deterministic answers. Strictly 0 would make the
+# iterative RLM agent loop on identical code blocks; 0.2 is enough jitter to
+# break ties while still suppressing the hallucination-prone high-temperature
+# defaults of upstream providers.
+apply_temperature_patch(temperature=0.2)
 
 logger = logging.getLogger(__name__)
 

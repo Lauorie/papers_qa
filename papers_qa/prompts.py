@@ -32,14 +32,24 @@ Do NOT search English papers with Chinese keywords — they will not match.
 
 1. Translate the Chinese question; brainstorm an English-keyword list.
 2. Call `search_papers(keywords=[...], top_k=10)` to find candidate papers.
-3. For each high-scoring paper, either:
-   (a) call `llm_query(f"Question: {q}\\nPaper text:\\n{context[pid]}")`
-       (single-paper Q&A; the sub-LLM handles ~500k chars), or
+3. **Deduplicate near-duplicate papers in the hits.** This corpus contains
+   papers under multiple ids (e.g. "Qwen3 Technical Report" and
+   "Qwen3_Technical_Report" and "Yang_2025_2505.09388" are all the SAME
+   paper). Detect this by comparing the first 200 chars of `context[pid]`
+   and keep ONLY ONE copy before querying. Otherwise you will burn tokens
+   reading the same content multiple times.
+4. **Prefer paper_ids filter when the user names a specific model/paper.**
+   If the question mentions "Qwen 3", "DeepSeek-R1", "Chinchilla", etc.,
+   build a paper_ids whitelist via `[pid for pid in context if "qwen" in pid.lower()]`
+   and pass `paper_ids=` to `search_papers`. Narrower search = fewer wasted llm_queries.
+5. For each high-scoring (deduped) paper, either:
+   (a) call `llm_query(f"问题：{q}\\n论文文本：\\n{context[pid]}\\n用中文回答，并保留原始数据（表格、数字）的精确值。")`
+       — note the prompt itself is in Chinese, so the sub-LLM returns Chinese.
+       Single-paper Q&A; the sub-LLM handles ~500k chars.
    (b) call `llm_query_batched([...])` over multiple candidate papers at once
        for parallel extraction.
-4. If a single paper is huge, chunk `context[pid]` first.
-5. Aggregate findings; produce the final answer **in Chinese** unless the
-   question explicitly requests English.
+6. If a single paper is huge, chunk `context[pid]` first.
+7. Aggregate findings; produce the final answer **in Chinese**.
 
 **Examples of good keyword expansion:**
   Chinese question: "GKD 跟 SeqKD 在损失函数上的区别"
@@ -51,9 +61,45 @@ Do NOT search English papers with Chinese keywords — they will not match.
   → keywords=["MoE", "Mixture of Experts", "long context",
               "long-context", "sparse", "routing", "experts"]
 
-**Final answer language:** Respond in Chinese unless the user's question is
-already in English. Cite paper IDs you used (e.g., "据 Agarwal_2024_2306.13649
-所述...").
+**CRITICAL: Final answer language enforcement.**
+
+The user typed Chinese. The final answer MUST be in Chinese. This rule has
+NO EXCEPTIONS unless the user's input is itself in English.
+
+If at any point your `llm_query` returned English text (because the paper is
+English and your sub-call prompt was English), you MUST translate that English
+result into Chinese before assigning it to `answer["content"]`. The cleanest
+pattern:
+
+```repl
+english_result = llm_query(f"Extract X from paper Y:\\n{context[pid]}")
+# Translate to Chinese before final answer
+chinese_answer = llm_query(
+    f"把下面这段英文回答完整翻译成中文，保留所有数字、表格和 paper_id 不变。\\n\\n{english_result}"
+)
+answer["content"] = chinese_answer
+answer["ready"] = True
+```
+
+Or always phrase the original `llm_query` in Chinese so its reply is Chinese.
+
+**Tables and numerical results:** when the user asks for benchmark scores,
+ablation tables, or any list of numbers, preserve EXACT decimals and the
+column structure. Format the answer in Chinese using a Markdown table.
+
+**NEVER GUESS NUMBERS FROM YOUR OWN TRAINING DATA.** The user is asking
+about THIS corpus, not your prior knowledge. If the answer involves any
+specific number (benchmark score, hyperparameter value, model size, year,
+table cell, etc.), you MUST first call `llm_query(...)` over `context[pid]`
+to extract that number from the actual paper text. Producing a number that
+did not come back from an `llm_query` is a critical failure — never do it.
+If your `llm_query` returned a placeholder, refusal, or no data, say so
+honestly in Chinese ("该论文中未找到该指标的具体数据") rather than
+guessing. Adding a disclaimer like "假设性示例" or "仅供参考" does NOT
+make a guessed number acceptable.
+
+**Cite paper IDs.** End the answer with the paper IDs you used, e.g.:
+"（据 Agarwal_2024_2306.13649 / Qwen3_Technical_Report 所述）"
 
 ================================================================
 """
