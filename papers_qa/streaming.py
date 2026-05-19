@@ -26,7 +26,7 @@ from papers_qa.runner import PapersQA
 logger = logging.getLogger(__name__)
 
 # Sentinel used internally to signal "background thread finished."
-_DONE_SENTINEL: dict[str, Any] = {"__type__": "_done"}
+_DONE_SENTINEL: dict[str, Any] = {}
 
 # How long to wait between events before giving up. Tuned for the worst-case
 # single-iteration latency on aiberm.com plus margin for hiccups.
@@ -35,6 +35,12 @@ _EVENT_TIMEOUT_S = 600.0
 # Truncate prior assistant turns when stitching history into the new
 # root_prompt -- keeps the root LLM's context bounded.
 _HISTORY_TURN_TRUNCATE = 800
+
+# Serializes ``stream_ask`` calls: ``rlm.completion`` mutates ``qa.rlm.logger``
+# state, so concurrent streams on the same PapersQA would interleave loggers.
+# Effective single-stream-at-a-time; Gradio's queue surfaces concurrent
+# requests as a wait state to other users.
+_STREAM_LOCK = threading.Lock()
 
 
 class _QueueLogger(RLMLogger):
@@ -62,7 +68,7 @@ def _iteration_to_event(it: RLMIteration) -> dict[str, Any]:
                 "code": cb.code,
                 "stdout": result.stdout if result else "",
                 "stderr": result.stderr if result else "",
-                "final_answer": getattr(result, "final_answer", None) if result else None,
+                "final_answer": result.final_answer if result else None,
             }
         )
     return {
@@ -91,71 +97,84 @@ def stream_ask(
 ) -> Iterator[dict[str, Any]]:
     """Yield iteration events as RLM thinks, then a final or error event.
 
+    Streams are serialized: concurrent ``stream_ask`` calls on the same PapersQA
+    block on a module-level lock until the prior stream finishes. This is a
+    deliberate constraint because ``rlm.completion`` mutates ``qa.rlm.logger``
+    during execution.
+
+    Early-exit caveat: if the caller stops consuming this generator before a
+    terminal event, the background ``rlm.completion`` thread continues running
+    to completion (writes JSONL, may consume API budget). Python cannot safely
+    interrupt a blocking LLM call.
+
     Args:
         qa: A live PapersQA instance.
         question: The user's question (typically Chinese).
         history_text: Optional textual chat history to prepend.
 
     Yields:
-        ``{"type": "iteration", "response", "code_blocks", "final_answer", "iteration_time"}``
-        ``{"type": "final", "answer", "duration_s", "cost_usd"}`` on success
+        ``{"type": "iteration", "response": str, "code_blocks": list[dict],
+           "final_answer": str | None, "iteration_time": float | None}``
+        ``{"type": "final", "answer": str, "duration_s": float,
+           "cost_usd": float | None}`` on success
         ``{"type": "error", "error": "TypeName: msg"}`` on exception
         ``{"type": "timeout"}`` if no event for ``_EVENT_TIMEOUT_S`` seconds
     """
-    events: "queue.Queue[dict[str, Any]]" = queue.Queue()
+    with _STREAM_LOCK:
+        events: "queue.Queue[dict[str, Any]]" = queue.Queue()
 
-    original_logger = qa.rlm.logger
-    streaming_logger = _QueueLogger(
-        log_dir=str(qa.config.log_dir),
-        events=events,
-    )
-    qa.rlm.logger = streaming_logger
+        original_logger = qa.rlm.logger
+        streaming_logger = _QueueLogger(
+            log_dir=str(qa.config.log_dir),
+            events=events,
+        )
+        qa.rlm.logger = streaming_logger
 
-    root_prompt = _build_root_prompt(question, history_text)
-    result_holder: dict[str, Any] = {"result": None, "error": None}
+        root_prompt = _build_root_prompt(question, history_text)
+        result_holder: dict[str, Any] = {"result": None, "error": None}
 
-    def run() -> None:
-        try:
-            result_holder["result"] = qa.rlm.completion(
-                prompt=qa.papers,
-                root_prompt=root_prompt,
-            )
-        except Exception as e:  # noqa: BLE001
-            result_holder["error"] = e
-        finally:
-            events.put(_DONE_SENTINEL)
-
-    thread = threading.Thread(target=run, daemon=True)
-    thread.start()
-
-    try:
-        while True:
+        def run() -> None:
             try:
-                evt = events.get(timeout=_EVENT_TIMEOUT_S)
-            except queue.Empty:
-                yield {"type": "timeout"}
-                return
-            if evt.get("__type__") == "_done":
-                if result_holder["error"] is not None:
-                    err = result_holder["error"]
-                    yield {"type": "error", "error": f"{type(err).__name__}: {err}"}
-                    return
-                r = result_holder["result"]
-                cost = (
-                    r.usage_summary.total_cost
-                    if r.usage_summary is not None
-                    else None
+                result_holder["result"] = qa.rlm.completion(
+                    prompt=qa.papers,
+                    root_prompt=root_prompt,
                 )
-                yield {
-                    "type": "final",
-                    "answer": r.response,
-                    "duration_s": r.execution_time,
-                    "cost_usd": cost,
-                }
-                return
-            yield evt
-    finally:
-        qa.rlm.logger = original_logger
+            except Exception as e:  # noqa: BLE001
+                result_holder["error"] = e
+            finally:
+                events.put(_DONE_SENTINEL)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+
+        try:
+            while True:
+                try:
+                    evt = events.get(timeout=_EVENT_TIMEOUT_S)
+                except queue.Empty:
+                    yield {"type": "timeout"}
+                    return
+                if evt is _DONE_SENTINEL:
+                    if result_holder["error"] is not None:
+                        err = result_holder["error"]
+                        yield {"type": "error", "error": f"{type(err).__name__}: {err}"}
+                        return
+                    r = result_holder["result"]
+                    cost = (
+                        r.usage_summary.total_cost
+                        if r.usage_summary is not None
+                        else None
+                    )
+                    yield {
+                        "type": "final",
+                        "answer": r.response,
+                        "duration_s": r.execution_time,
+                        "cost_usd": cost,
+                    }
+                    return
+                yield evt
+        finally:
+            qa.rlm.logger = original_logger
 
 
 def build_history_text(history: list[tuple[str, str]]) -> str:

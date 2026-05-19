@@ -155,3 +155,68 @@ def test_build_history_text_skips_blank_pairs():
     from papers_qa.streaming import build_history_text
     out = build_history_text([("q1", "a1"), ("", ""), ("q2", "a2")])
     assert "q1" in out and "q2" in out
+
+
+def test_concurrent_stream_ask_serializes(tiny_qa: PapersQA):
+    """Two stream_ask generators sharing a PapersQA must serialize via the lock."""
+    import threading
+    from unittest.mock import MagicMock
+    from papers_qa.streaming import stream_ask
+
+    inside_first = threading.Event()
+    can_finish = threading.Event()
+
+    def first_call(prompt, root_prompt=None):
+        inside_first.set()
+        # Block until released
+        can_finish.wait(timeout=5)
+        fake = MagicMock()
+        fake.response = "first"
+        fake.usage_summary.total_cost = None
+        fake.execution_time = 0.0
+        fake.metadata = None
+        return fake
+
+    tiny_qa.rlm.completion = first_call  # type: ignore[method-assign]
+
+    # Start first stream in a thread
+    first_events: list = []
+    def drain_first():
+        first_events.extend(stream_ask(tiny_qa, "q1"))
+    t1 = threading.Thread(target=drain_first, daemon=True)
+    t1.start()
+
+    # Wait until first is inside rlm.completion
+    assert inside_first.wait(timeout=2), "first call did not start"
+
+    # Now start a second stream; it should block on the lock.
+    # We test by attempting to enter the generator and confirming it waits.
+    second_events: list = []
+    def drain_second():
+        # Swap completion to a fast one for the second call
+        def second_call(prompt, root_prompt=None):
+            fake = MagicMock()
+            fake.response = "second"
+            fake.usage_summary.total_cost = None
+            fake.execution_time = 0.0
+            fake.metadata = None
+            return fake
+        tiny_qa.rlm.completion = second_call  # type: ignore[method-assign]
+        second_events.extend(stream_ask(tiny_qa, "q2"))
+
+    t2 = threading.Thread(target=drain_second, daemon=True)
+    t2.start()
+
+    # Give t2 a moment; it should NOT have produced events because t1 holds the lock.
+    import time
+    time.sleep(0.1)
+    assert second_events == [], "second stream should have blocked on the lock"
+
+    # Release the first
+    can_finish.set()
+    t1.join(timeout=3)
+    t2.join(timeout=3)
+
+    # Both must have produced one final event each
+    assert any(e["type"] == "final" and e["answer"] == "first" for e in first_events)
+    assert any(e["type"] == "final" and e["answer"] == "second" for e in second_events)
