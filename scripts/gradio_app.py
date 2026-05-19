@@ -78,20 +78,50 @@ def render_timeout_md() -> str:
 # =============================================================================
 
 
+def _messages_to_pairs(history: list[dict[str, str]]) -> list[tuple[str, str]]:
+    """Convert OpenAI-style messages history to (user, bot) pairs for
+    ``streaming.build_history_text``. Tolerates an unterminated trailing user
+    turn (e.g., assistant slot still being filled in)."""
+    pairs: list[tuple[str, str]] = []
+    pending_user: str | None = None
+    for m in history:
+        role = m.get("role")
+        content = m.get("content", "") or ""
+        if role == "user":
+            if pending_user is not None:
+                pairs.append((pending_user, ""))
+            pending_user = content
+        elif role == "assistant":
+            pairs.append((pending_user or "", content))
+            pending_user = None
+    if pending_user is not None:
+        pairs.append((pending_user, ""))
+    return pairs
+
+
 def make_chat_handler(qa: PapersQA):
-    """Return a Gradio generator handler closed over the shared PapersQA."""
+    """Return a Gradio generator handler closed over the shared PapersQA.
+
+    Emits chat history in Gradio 5.x/6.x ``type="messages"`` format:
+    ``list[{"role": "user"|"assistant", "content": str}]``.
+    """
 
     def handler(
         message: str,
-        history: list[tuple[str, str]],
-    ) -> Iterator[tuple[list[tuple[str, str]], str, str]]:
+        history: list[dict[str, str]],
+    ) -> Iterator[tuple[list[dict[str, str]], str, str]]:
         if not message.strip():
             yield history, "", "请先输入问题。"
             return
 
-        prior_history_text = build_history_text(history)
+        prior_pairs = _messages_to_pairs(history)
+        prior_history_text = build_history_text(prior_pairs)
 
-        history_pending = history + [(message, "")]
+        # Show user turn immediately with an empty assistant slot
+        history_pending: list[dict[str, str]] = history + [
+            {"role": "user", "content": message},
+            {"role": "assistant", "content": ""},
+        ]
         trace_md = ""
         t0 = time.perf_counter()
         status = "⏱ 0.0s · 初始化…"
@@ -114,21 +144,30 @@ def make_chat_handler(qa: PapersQA):
                     cost = evt.get("cost_usd")
                     cost_str = f" · ${cost:.4f}" if cost else ""
                     status = f"✅ 完成 · {elapsed:.1f}s · 迭代 {iter_count}{cost_str}"
-                    final_history = history + [(message, final_answer)]
+                    final_history: list[dict[str, str]] = history + [
+                        {"role": "user", "content": message},
+                        {"role": "assistant", "content": final_answer},
+                    ]
                     yield final_history, trace_md, status
                     return
                 elif etype == "error":
                     trace_md += render_error_md(evt["error"])
                     elapsed = time.perf_counter() - t0
                     status = f"❌ 失败 · {elapsed:.1f}s"
-                    err_history = history + [(message, f"❌ 出错：{evt['error']}")]
+                    err_history: list[dict[str, str]] = history + [
+                        {"role": "user", "content": message},
+                        {"role": "assistant", "content": f"❌ 出错：{evt['error']}"},
+                    ]
                     yield err_history, trace_md, status
                     return
                 elif etype == "timeout":
                     trace_md += render_timeout_md()
                     elapsed = time.perf_counter() - t0
                     status = f"⏰ 超时 · {elapsed:.1f}s"
-                    to_history = history + [(message, "⚠️ 模型 600s 无响应，请重试")]
+                    to_history: list[dict[str, str]] = history + [
+                        {"role": "user", "content": message},
+                        {"role": "assistant", "content": "⚠️ 模型 600s 无响应，请重试"},
+                    ]
                     yield to_history, trace_md, status
                     return
         except Exception as e:  # noqa: BLE001
@@ -136,8 +175,11 @@ def make_chat_handler(qa: PapersQA):
             trace_md += render_error_md(f"{type(e).__name__}: {e}")
             elapsed = time.perf_counter() - t0
             status = f"❌ 失败 · {elapsed:.1f}s"
-            err_history = history + [(message, f"❌ 出错：{type(e).__name__}: {e}")]
-            yield err_history, trace_md, status
+            crash_history: list[dict[str, str]] = history + [
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": f"❌ 出错：{type(e).__name__}: {e}"},
+            ]
+            yield crash_history, trace_md, status
 
     return handler
 
@@ -226,6 +268,7 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
                     label="对话",
                     height=520,
                     show_label=False,
+                    type="messages",
                 )
                 with gr.Row():
                     msg = gr.Textbox(
