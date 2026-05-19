@@ -264,11 +264,13 @@ def build_demo(qa: PapersQA, banner_title: str = "papers_qa") -> gr.Blocks:
 
         with gr.Row():
             with gr.Column(scale=2):
+                # Gradio 6.x: Chatbot only accepts the messages format
+                # (list[{"role", "content"}]); the legacy `type` kwarg was
+                # removed. Don't pass it -- our handler already emits dicts.
                 chatbot = gr.Chatbot(
                     label="对话",
                     height=520,
                     show_label=False,
-                    type="messages",
                 )
                 with gr.Row():
                     msg = gr.Textbox(
