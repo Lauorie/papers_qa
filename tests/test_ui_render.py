@@ -252,3 +252,101 @@ def test_render_chat_handles_already_html_content():
     out = render_chat(msgs)
     assert out.count('class="pq-msg ') == 2
     assert "你好" in out and "回答" in out
+
+
+# =============================================================================
+# Handler integration tests
+# =============================================================================
+import time
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from papers_qa.config import PapersQAConfig
+from papers_qa.runner import PapersQA
+
+
+@pytest.fixture
+def tiny_qa(tmp_path: Path, monkeypatch) -> PapersQA:
+    papers = tmp_path / "papers"
+    papers.mkdir()
+    (papers / "Tiny_2025.md").write_text("hello")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("PAPERS_QA_MODEL", "deepseek/deepseek-v4-flash")
+    monkeypatch.setenv("PAPERS_QA_PAPERS_DIR", str(papers))
+    cfg = PapersQAConfig.from_env(env_file=str(tmp_path / "no.env"))
+    return PapersQA(cfg)
+
+
+def test_handler_yields_user_msg_immediately(tiny_qa: PapersQA, monkeypatch):
+    from papers_qa.ui.handler import make_chat_handler
+
+    fake = MagicMock()
+    fake.response = "答案"
+    fake.usage_summary.total_cost = None
+    fake.execution_time = 0.1
+    fake.metadata = None
+    tiny_qa.rlm.completion = MagicMock(return_value=fake)  # type: ignore[method-assign]
+
+    monkeypatch.setenv("PAPERS_QA_TYPEWRITER_DELAY_MS", "0")
+
+    handler = make_chat_handler(tiny_qa)
+    gen = handler("你好", [])
+    first_chat, _trace, _status = next(gen)
+    assert isinstance(first_chat, list)
+    assert len(first_chat) >= 1
+    user_msg = next(m for m in first_chat if m.get("role") == "user")
+    assert "你好" in user_msg["content"]
+    for _ in gen:
+        pass
+
+
+def test_handler_final_yield_contains_answer_text(tiny_qa: PapersQA, monkeypatch):
+    from papers_qa.ui.handler import make_chat_handler
+
+    fake = MagicMock()
+    fake.response = "最终答案"
+    fake.usage_summary.total_cost = None
+    fake.execution_time = 0.1
+    fake.metadata = None
+    tiny_qa.rlm.completion = MagicMock(return_value=fake)  # type: ignore[method-assign]
+
+    monkeypatch.setenv("PAPERS_QA_TYPEWRITER_DELAY_MS", "0")
+
+    handler = make_chat_handler(tiny_qa)
+    last_chat = None
+    for chat, _, _ in handler("你好", []):
+        last_chat = chat
+    bot = next(m for m in last_chat if m.get("role") == "assistant")
+    assert "最终答案" in bot["content"]
+
+
+def test_handler_error_path(tiny_qa: PapersQA, monkeypatch):
+    from papers_qa.ui.handler import make_chat_handler
+
+    def boom(prompt, root_prompt=None):
+        raise RuntimeError("boom")
+
+    tiny_qa.rlm.completion = boom  # type: ignore[method-assign]
+    monkeypatch.setenv("PAPERS_QA_TYPEWRITER_DELAY_MS", "0")
+
+    handler = make_chat_handler(tiny_qa)
+    last_chat = None
+    last_status = None
+    for chat, _, status in handler("你好", []):
+        last_chat = chat
+        last_status = status
+    bot = next(m for m in last_chat if m.get("role") == "assistant")
+    assert "RuntimeError" in bot["content"] or "出错" in bot["content"]
+    assert "失败" in last_status or "ERROR" in last_status
+
+
+def test_handler_empty_message_no_thinking(tiny_qa: PapersQA, monkeypatch):
+    from papers_qa.ui.handler import make_chat_handler
+
+    handler = make_chat_handler(tiny_qa)
+    chat, _, status = next(handler("   ", []))
+    assert chat == []
+    assert "请先输入" in status
