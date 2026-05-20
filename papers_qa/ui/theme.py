@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import gradio as gr
 
-# Palette (single source of truth — also referenced from css.py)
+# Palette (single source of truth -- also referenced from css.py)
 BG = "#FAF9F5"
 PANEL = "#F5F4ED"
 CARD = "#FFFCF5"
@@ -17,14 +17,25 @@ TEXT_MUTED = "#6B6B66"
 ACCENT = "#C96442"
 ACCENT_HOVER = "#B85734"
 BORDER = "rgba(0, 0, 0, 0.06)"
-FOCUS_RING = "rgba(201, 100, 66, 0.35)"
+
+# Accent rgba derivatives (extracted to avoid duplicated string literals).
+ACCENT_SUBDUED = "rgba(201, 100, 66, 0.40)"  # used by border_color_accent_subdued
+ACCENT_SOFT = "rgba(201, 100, 66, 0.10)"  # used by color_accent_soft
+FOCUS_RING = "rgba(201, 100, 66, 0.35)"  # kept for css.py to import  # noqa: F401
+
+# Neutral helpers reused across button/input tokens.
+WHITE = "#FFFFFF"
+TRANSPARENT = "transparent"
+HOVER_OVERLAY = "rgba(0, 0, 0, 0.04)"
+HOVER_BORDER = "rgba(0, 0, 0, 0.10)"
+HOVER_BORDER_STRONG = "rgba(0, 0, 0, 0.12)"
 
 
 def build_theme() -> gr.themes.Base:
     """Return a Gradio Base theme configured with the Claude palette.
 
     All tokens are set on the LIGHT variants. We intentionally do not set
-    *_dark tokens — Gradio's auto dark-mode would only fire if a user's
+    *_dark tokens: Gradio's auto dark-mode would only fire if a user's
     browser is in dark mode AND we left the dark variants unset. Our CSS
     forces the .light class to override that case (see css.py).
     """
@@ -50,8 +61,8 @@ def build_theme() -> gr.themes.Base:
         # Borders + accent
         border_color_primary=BORDER,
         border_color_accent=ACCENT,
-        border_color_accent_subdued="rgba(201, 100, 66, 0.4)",
-        color_accent_soft="rgba(201, 100, 66, 0.10)",
+        border_color_accent_subdued=ACCENT_SUBDUED,
+        color_accent_soft=ACCENT_SOFT,
         # Code & links
         code_background_fill=CODE_BG,
         link_text_color=ACCENT,
@@ -64,18 +75,18 @@ def build_theme() -> gr.themes.Base:
         input_background_fill_hover=CARD,
         input_border_color=BORDER,
         input_border_color_focus=ACCENT,
-        input_border_color_hover="rgba(0, 0, 0, 0.10)",
+        input_border_color_hover=HOVER_BORDER,
         # Buttons
         button_primary_background_fill=ACCENT,
         button_primary_background_fill_hover=ACCENT_HOVER,
-        button_primary_text_color="#FFFFFF",
-        button_primary_border_color="transparent",
-        button_secondary_background_fill="transparent",
-        button_secondary_background_fill_hover="rgba(0, 0, 0, 0.04)",
+        button_primary_text_color=WHITE,
+        button_primary_border_color=TRANSPARENT,
+        button_secondary_background_fill=TRANSPARENT,
+        button_secondary_background_fill_hover=HOVER_OVERLAY,
         button_secondary_text_color=TEXT_MUTED,
         button_secondary_text_color_hover=TEXT,
         button_secondary_border_color=BORDER,
-        button_secondary_border_color_hover="rgba(0, 0, 0, 0.12)",
+        button_secondary_border_color_hover=HOVER_BORDER_STRONG,
         # Panels (accordion etc.)
         panel_background_fill=PANEL,
         panel_border_color=BORDER,
