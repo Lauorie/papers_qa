@@ -35,6 +35,10 @@ _EMPTY_TRACE_PLACEHOLDER = (
     '<div class="pq-trace-empty">每一轮检索、代码执行与推理详情会在这里展开。</div>'
 )
 
+_RESPONSE_PREVIEW_MAX = 600
+_STDOUT_PREVIEW_MAX = 1500
+_STDERR_PREVIEW_MAX = 500
+
 
 # =============================================================================
 # Chat messages
@@ -139,7 +143,7 @@ def render_iter_card(n: int, evt: dict[str, Any], default_open: bool = True) -> 
 
     if response:
         parts.append(
-            f'<div class="pq-iter-model">{html.escape(response[:600])}</div>'
+            f'<div class="pq-iter-model">{html.escape(response[:_RESPONSE_PREVIEW_MAX])}</div>'
         )
 
     for cb in code_blocks:
@@ -149,9 +153,9 @@ def render_iter_card(n: int, evt: dict[str, Any], default_open: bool = True) -> 
         parts.append('<div class="pq-iter-pair">')
         parts.append(f'<pre class="pq-code"><code>{highlight_python(code)}</code></pre>')
         if stdout:
-            parts.append(f'<pre class="pq-stdout">{html.escape(stdout[:1500])}</pre>')
+            parts.append(f'<pre class="pq-stdout">{html.escape(stdout[:_STDOUT_PREVIEW_MAX])}</pre>')
         if stderr:
-            parts.append(f'<pre class="pq-stderr">{html.escape(stderr[:500])}</pre>')
+            parts.append(f'<pre class="pq-stderr">{html.escape(stderr[:_STDERR_PREVIEW_MAX])}</pre>')
         parts.append("</div>")
 
     parts.append("</div></details>")
