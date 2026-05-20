@@ -406,32 +406,8 @@ details.pq-iter[open] > summary::before {
 .pq-tok-com  { color: var(--pq-faint); font-style: italic; }
 .pq-tok-fn   { color: #2C5A7F; }
 
-/* Sub-call detail */
-details.pq-subcall {
-    margin: 8px 0 0;
-    border: 1px solid var(--pq-border-soft);
-    border-radius: 6px;
-    background: rgba(201, 100, 66, 0.04);
-}
-details.pq-subcall > summary {
-    padding: 7px 12px;
-    cursor: pointer;
-    font-family: var(--pq-font-mono);
-    font-size: 11.5px;
-    color: var(--pq-muted);
-}
-details.pq-subcall > summary::-webkit-details-marker { display: none; }
-.pq-subcall-body { padding: 8px 12px 12px; font-size: 12px; color: var(--pq-text); }
-.pq-subcall-body pre {
-    background: var(--pq-card);
-    padding: 8px 10px;
-    border-radius: 4px;
-    margin: 6px 0;
-    font-family: var(--pq-font-mono);
-    font-size: 11.5px;
-    color: var(--pq-muted);
-    white-space: pre-wrap;
-}
+/* (Sub-call expansion CSS removed; render.py does not yet emit
+   details.pq-subcall. Re-add when render_iter_card grows sub-call rendering.) */
 
 /* Alert cards */
 .pq-alert {
@@ -477,4 +453,33 @@ details.pq-subcall > summary::-webkit-details-marker { display: none; }
 
 /* Hide Gradio's default footer */
 footer { display: none !important; }
+
+/* Markdown elements inside chat assistant bodies */
+.pq-msg-body ul, .pq-msg-body ol { margin: 6px 0 10px 22px; padding: 0; }
+.pq-msg-body li { margin: 4px 0; }
+.pq-msg-body h1, .pq-msg-body h2, .pq-msg-body h3, .pq-msg-body h4 {
+    margin: 12px 0 6px 0;
+    font-family: var(--pq-font-body);
+    font-weight: 600;
+    color: var(--pq-text);
+    letter-spacing: -0.005em;
+}
+.pq-msg-body h1 { font-size: 19px; }
+.pq-msg-body h2 { font-size: 17px; }
+.pq-msg-body h3 { font-size: 15.5px; }
+.pq-msg-body h4 { font-size: 14.5px; }
+.pq-msg-body blockquote {
+    margin: 8px 0;
+    padding: 4px 12px;
+    border-left: 3px solid var(--pq-accent);
+    color: var(--pq-muted);
+    font-style: italic;
+}
+.pq-msg-body hr {
+    border: none;
+    border-top: 1px solid var(--pq-border);
+    margin: 16px 0;
+}
+.pq-msg-body a { color: var(--pq-accent); text-decoration: underline; text-underline-offset: 2px; }
+.pq-msg-body a:hover { color: var(--pq-accent-hover); }
 """

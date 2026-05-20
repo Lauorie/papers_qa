@@ -350,3 +350,50 @@ def test_handler_empty_message_no_thinking(tiny_qa: PapersQA, monkeypatch):
     chat, _, status = next(handler("   ", []))
     assert chat == []
     assert "请先输入" in status
+
+
+# =============================================================================
+# Markdown rendering (full library, not the old minimal subset)
+# =============================================================================
+
+
+def test_render_assistant_msg_renders_table():
+    md = """| Model | Score |
+| --- | --- |
+| A | 1.0 |
+| B | 2.0 |
+"""
+    out = render_assistant_msg(md)
+    assert "<table>" in out or "<table " in out
+    assert "<th>" in out and "Model" in out
+    assert "<td>" in out and "1.0" in out
+
+
+def test_render_assistant_msg_renders_bullets():
+    out = render_assistant_msg("- one\n- two\n- three")
+    assert "<ul>" in out
+    assert "<li>one</li>" in out or "<li>one" in out
+
+
+def test_render_assistant_msg_renders_numbered():
+    out = render_assistant_msg("1. first\n2. second")
+    assert "<ol>" in out
+    assert "first" in out and "second" in out
+
+
+def test_render_assistant_msg_renders_heading():
+    out = render_assistant_msg("### Chinchilla\n\nbody text")
+    assert "<h3>" in out
+    assert "Chinchilla" in out
+
+
+def test_render_assistant_msg_renders_fenced_code():
+    out = render_assistant_msg("```python\nx = 1\n```")
+    assert "<code" in out
+    assert "x = 1" in out or "x" in out
+
+
+def test_render_assistant_msg_html_in_markdown_is_escaped():
+    out = render_assistant_msg("Hello <script>alert(1)</script>")
+    assert "<script>" not in out
+    assert "&lt;script&gt;" in out or "alert(1)" in out

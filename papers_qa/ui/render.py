@@ -26,6 +26,22 @@ from typing import Any
 
 from papers_qa.ui.highlight import highlight_python
 
+# Lazy markdown renderer. We use markdown-it-py because:
+# - It's already in the venv (transitive dep of gradio)
+# - It supports tables (essential for our benchmark-numbers Q&A)
+# - It's pure Python, fast, and produces clean HTML
+_MD = None
+
+
+def _get_md():
+    global _MD
+    if _MD is None:
+        from markdown_it import MarkdownIt
+
+        _MD = MarkdownIt("commonmark", {"breaks": True, "html": False}).enable("table")
+    return _MD
+
+
 _EMPTY_CHAT_PLACEHOLDER = (
     '<div class="pq-chat-empty">问点什么吧。模型会先检索 81 篇英文论文，'
     "然后用中文回答。</div>"
@@ -268,14 +284,18 @@ def typewriter_chunks(
 # =============================================================================
 
 
-_RE_MD_BOLD = re.compile(r"\*\*([^\*]+)\*\*")
-_RE_MD_INLINE_CODE = re.compile(r"`([^`]+)`")
-
-
 def _render_markdown_basic(text: str) -> str:
-    """Tiny markdown: escape + bold + inline code + paragraph breaks."""
-    safe = html.escape(text)
-    safe = _RE_MD_BOLD.sub(r"<strong>\1</strong>", safe)
-    safe = _RE_MD_INLINE_CODE.sub(r"<code>\1</code>", safe)
-    paragraphs = [p.strip() for p in safe.split("\n\n") if p.strip()]
-    return "".join(f"<p>{p.replace(chr(10), '<br>')}</p>" for p in paragraphs)
+    """Render an LLM answer as HTML.
+
+    Uses markdown-it-py (commonmark + tables). html=False so any raw HTML in
+    the model's output is rendered as text (not executed). Trailing
+    whitespace is stripped to keep the chat bubble tight.
+    """
+    if not text:
+        return ""
+    try:
+        return _get_md().render(text).strip()
+    except Exception:
+        # Fall back to escaped text if markdown-it throws on weird input.
+        import html as _html
+        return f"<p>{_html.escape(text).replace(chr(10), '<br>')}</p>"
