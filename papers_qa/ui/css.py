@@ -10,23 +10,34 @@ from __future__ import annotations
 HEAD_JS = """
 <script>
 window.addEventListener('DOMContentLoaded', () => {
-    // Force light theme -- Gradio would otherwise pick up OS dark mode.
+    // Force light theme.
     document.documentElement.classList.remove('dark');
     document.body && document.body.classList.remove('dark');
 });
 
-// Auto-scroll the chat to the bottom whenever its content mutates.
-// Uses a single MutationObserver attached after Gradio renders.
+// Auto-scroll chat to bottom on content mutation.
+// Update live elapsed-time counters every 250ms.
 window.addEventListener('load', () => {
-    const observe = () => {
+    const startScroll = () => {
         const el = document.querySelector('.pq-chat-scroll');
-        if (!el) { setTimeout(observe, 200); return; }
+        if (!el) { setTimeout(startScroll, 200); return; }
         const obs = new MutationObserver(() => {
             el.scrollTop = el.scrollHeight;
         });
         obs.observe(el, { childList: true, subtree: true, characterData: true });
     };
-    observe();
+    startScroll();
+
+    const tickElapsed = () => {
+        const now = Date.now();
+        document.querySelectorAll('.pq-progress-elapsed[data-pq-elapsed-start]').forEach((el) => {
+            const start = parseInt(el.getAttribute('data-pq-elapsed-start'), 10);
+            if (!start || isNaN(start)) return;
+            const sec = Math.max(0, (now - start) / 1000);
+            el.textContent = `已等待 ${sec.toFixed(1)}s`;
+        });
+    };
+    setInterval(tickElapsed, 250);
 });
 </script>
 """
@@ -212,6 +223,37 @@ html, body, .gradio-container, gradio-app {
     animation: pq-fadein 150ms ease-out;
 }
 .pq-progress-bullet { color: var(--pq-accent); flex: 0 0 auto; }
+/* The LAST row indicates "currently working" -- give it a gentle pulse so
+   the user knows the page isn't frozen during the 5-30s thinking gaps. */
+.pq-progress-row:last-child .pq-progress-bullet {
+    animation: pq-pulse 1.4s ease-in-out infinite;
+}
+.pq-progress-row:last-child .pq-progress-text::after {
+    content: "";
+    display: inline-block;
+    width: 1.4em;
+    text-align: left;
+    animation: pq-dots 1.4s steps(4, end) infinite;
+}
+@keyframes pq-pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.35; }
+}
+@keyframes pq-dots {
+    0%    { content: "";    }
+    25%   { content: ".";   }
+    50%   { content: "..";  }
+    75%   { content: "..."; }
+    100%  { content: "";    }
+}
+
+/* Elapsed counter inside the last progress row */
+.pq-progress-elapsed {
+    margin-left: auto;
+    color: var(--pq-faint);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+}
 .pq-progress-collapsed {
     padding: 6px 10px;
     background: rgba(107, 142, 90, 0.10);

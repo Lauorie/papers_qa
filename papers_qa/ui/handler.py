@@ -80,12 +80,19 @@ def make_chat_handler(qa: PapersQA):
 
         progress_rows: list[str] = ["正在分析问题"]
         iter_cards: list[str] = []
+        started_ms = int(time.time() * 1000)
+
+        def _stamp_elapsed(html_blob: str, started_ms: int) -> str:
+            # Replace ALL placeholder timestamps with the request-start timestamp so
+            # the browser JS can compute live elapsed-seconds against its own clock.
+            return html_blob.replace('data-pq-elapsed-start="0"', f'data-pq-elapsed-start="{started_ms}"')
 
         def _snapshot(
             assistant_html: str,
             assistant_text: str = "",
             chat_status: str = "",
         ) -> tuple[list[dict[str, Any]], str, str]:
+            assistant_html = _stamp_elapsed(assistant_html, started_ms)
             new_history: list[dict[str, Any]] = list(history) + [
                 {"role": "user", "content": render_user_msg(message), "_text": message},
                 {"role": "assistant", "content": assistant_html, "_text": assistant_text},

@@ -101,13 +101,23 @@ def render_progress_card(
             f"<span>{sym}</span>"
             f"</div>"
         )
-    body = "\n".join(
-        f'<div class="pq-progress-row">'
-        f'<span class="pq-progress-bullet">✱</span>'
-        f"<span>{html.escape(r)}</span>"
-        f"</div>"
-        for r in rows
-    )
+    rendered_rows: list[str] = []
+    last_index = len(rows) - 1
+    for i, r in enumerate(rows):
+        is_last = i == last_index
+        elapsed_html = (
+            '<span class="pq-progress-elapsed" data-pq-elapsed-start="0">已等待 0.0s</span>'
+            if is_last
+            else ""
+        )
+        rendered_rows.append(
+            f'<div class="pq-progress-row">'
+            f'<span class="pq-progress-bullet">✱</span>'
+            f'<span class="pq-progress-text">{html.escape(r)}</span>'
+            f"{elapsed_html}"
+            f"</div>"
+        )
+    body = "\n".join(rendered_rows)
     return f'<div class="pq-progress">{body}</div>'
 
 
