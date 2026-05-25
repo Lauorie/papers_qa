@@ -83,10 +83,13 @@ class PapersQA:
         """Ask a (Chinese) question against the corpus, return the answer + trajectory."""
         if self.peek_policy is not None:
             map_text = self.peek_policy.current_map_text
+            # Escape braces so RLM's downstream str.format(custom_tools_section=...)
+            # doesn't interpret PEEK item-IDs or content like `{-1}` as placeholders.
+            escaped = map_text.replace("{", "{{").replace("}", "}}")
             self.rlm.system_prompt = (
                 self._base_system_prompt
                 + "\n\n================ Context Map (PEEK) ================\n"
-                + map_text
+                + escaped
                 + "================ End of Context Map ================\n"
             )
 
