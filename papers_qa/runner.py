@@ -41,13 +41,20 @@ class AskResult:
 class PapersQA:
     """Chinese-question / English-paper QA driver wrapping RLM."""
 
-    def __init__(self, config: PapersQAConfig) -> None:
+    def __init__(self, config: PapersQAConfig, *, peek_policy: Any | None = None) -> None:
         self.config = config
         self.papers: dict[str, str] = load_papers(config.papers_dir)
         self.custom_tools: dict[str, Any] = build_search_tool(self.papers)
         self.system_prompt: str = build_bilingual_system_prompt(num_papers=len(self.papers))
-        config.log_dir.mkdir(parents=True, exist_ok=True)
-        self.logger: RLMLogger = RLMLogger(log_dir=str(config.log_dir))
+        if config.system_prompt_addendum:
+            self.system_prompt = self.system_prompt + "\n\n" + config.system_prompt_addendum
+        self.peek_policy = peek_policy
+        self._base_system_prompt = self.system_prompt  # snapshot — pre-PEEK
+        if os.environ.get("PAPERS_QA_DISABLE_DISK_LOGGER"):
+            self.logger: RLMLogger = RLMLogger(log_dir=None)
+        else:
+            config.log_dir.mkdir(parents=True, exist_ok=True)
+            self.logger = RLMLogger(log_dir=str(config.log_dir))
         self.rlm: RLM = RLM(
             backend="openai",
             backend_kwargs={
@@ -74,7 +81,25 @@ class PapersQA:
 
     def ask(self, question: str) -> AskResult:
         """Ask a (Chinese) question against the corpus, return the answer + trajectory."""
+        if self.peek_policy is not None:
+            map_text = self.peek_policy.current_map_text
+            self.rlm.system_prompt = (
+                self._base_system_prompt
+                + "\n\n================ Context Map (PEEK) ================\n"
+                + map_text
+                + "================ End of Context Map ================\n"
+            )
+
         completion = self.rlm.completion(prompt=self.papers, root_prompt=question)
+
+        if self.peek_policy is not None:
+            from papers_qa.peek_integration import completion_to_trajectory
+            traj = completion_to_trajectory(completion)
+            try:
+                self.peek_policy.update(trajectory=traj, question=question)
+            except Exception as e:
+                logger.warning("PEEK policy.update failed (continuing): %s", e)
+
         cost = (
             completion.usage_summary.total_cost
             if completion.usage_summary
