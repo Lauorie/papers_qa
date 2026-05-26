@@ -16,6 +16,36 @@ from peek.llm.base import LMClient
 from peek.llm.openai_client import OpenAIClient
 
 
+DISTILLER_DECISIONS_ADDENDUM = """
+
+## Additional Caching Directive: Canonical Decision Answers
+
+This corpus is being used to answer technical decision questions such as:
+- "Which algorithm should I use for X?"
+- "Which method is more appropriate when Y?"
+- "What is the canonical choice in scenario Z?"
+- 中文示例: "在 ... 情况下应选哪种方法?" / "... 与 ... 哪个更适合 ...?"
+
+When the agent's trajectory shows it answered such a decision/choice/selection
+question with a CONFIDENT final pick, you SHOULD (as an EXCEPTION to the
+"do not cache answers" rule above) add a `reusable_results` candidate of the form:
+
+  {{
+    "section": "reusable_results",
+    "value": "[Decision] <question topic in 1 phrase>: canonical answer is <agent's final pick>, because <1-line rationale>",
+    "transferability": "any future question asking about the same decision/comparison",
+    "rationale": "Canonical answer to a recurring decision/comparison question, saves future agents from re-deriving."
+  }}
+
+Only emit such items when:
+1. The trajectory shows a clear decision/choice/selection question (not factual lookup).
+2. The agent gave a confident, unambiguous final pick (not "either A or B works").
+3. The pick is likely to recur across future questions on this same corpus.
+
+Skip otherwise. Do not invent decisions the agent did not actually make.
+"""
+
+
 @dataclass
 class PeekCfg:
     """Configuration for the PEEK CachePolicy used by papers_qa."""
@@ -25,6 +55,7 @@ class PeekCfg:
     trajectory_max_chars: int = 12000
     api_key: str | None = None      # overrides OPENAI_API_KEY when set
     base_url: str | None = None     # overrides OPENAI_BASE_URL when set
+    distiller_addendum: str | None = None  # appended to PEEK's distiller prompt if set
 
 
 def build_peek_policy(
@@ -49,11 +80,16 @@ def build_peek_policy(
             api_key=api_key,
             base_url=base_url,
         )
-    return CachePolicy(
+    policy = CachePolicy(
         client=client,
         token_budget=cfg.token_budget,
         evolve_steps=cfg.evolve_steps,
     )
+    if cfg.distiller_addendum is not None:
+        from peek.core.distiller import Distiller
+        custom_prompt = policy._distiller.prompt + cfg.distiller_addendum
+        policy._distiller = Distiller(policy.client, prompt=custom_prompt)
+    return policy
 
 
 def completion_to_trajectory(completion: Any, max_chars: int = 12000) -> str:
